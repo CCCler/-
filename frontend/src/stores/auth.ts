@@ -1,0 +1,35 @@
+import { defineStore } from 'pinia'
+import { authApi } from '../api/modules'
+import type { CurrentUser, LoginRequest, MenuItem } from '../types/api'
+
+const TOKEN_KEY = 'lab-platform-token'
+
+export const useAuthStore = defineStore('auth', {
+  state: () => ({
+    token: localStorage.getItem(TOKEN_KEY) ?? '',
+    user: null as CurrentUser | null,
+    permissions: [] as string[],
+    menus: [] as MenuItem[],
+  }),
+  getters: {
+    isAuthenticated: (state) => Boolean(state.token),
+    can: (state) => (permission: string) => state.permissions.includes(permission),
+  },
+  actions: {
+    async login(request: LoginRequest) {
+      const result = await authApi.login(request)
+      this.token = result.token
+      this.user = result.user
+      this.permissions = result.permissions
+      this.menus = result.menus
+      localStorage.setItem(TOKEN_KEY, result.token)
+    },
+    logout() {
+      this.token = ''
+      this.user = null
+      this.permissions = []
+      this.menus = []
+      localStorage.removeItem(TOKEN_KEY)
+    },
+  },
+})

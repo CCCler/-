@@ -1,0 +1,61 @@
+import { defineComponent, h } from 'vue'
+import { createRouter, createWebHistory, type RouteComponent, type RouteRecordRaw } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+
+const missingRouteComponent = defineComponent({
+  name: 'MissingRouteComponent',
+  setup: () => () => h('div'),
+})
+
+const viewModules = import.meta.glob('../views/*.vue')
+const layoutModules = import.meta.glob('../layouts/*.vue')
+
+function lazyView(path: string): () => Promise<RouteComponent> {
+  const loader = viewModules[path]
+  return loader ? () => loader() as Promise<RouteComponent> : () => Promise.resolve(missingRouteComponent)
+}
+
+function lazyLayout(path: string): () => Promise<RouteComponent> {
+  const loader = layoutModules[path]
+  return loader ? () => loader() as Promise<RouteComponent> : () => Promise.resolve(missingRouteComponent)
+}
+
+export const routes: RouteRecordRaw[] = [
+  { path: '/', redirect: '/dashboard' },
+  { path: '/login', component: lazyView('../views/LoginView.vue'), meta: { public: true, title: '登录' } },
+  {
+    path: '/',
+    component: lazyLayout('../layouts/MainLayout.vue'),
+    children: [
+      { path: 'dashboard', component: lazyView('../views/DashboardView.vue'), meta: { title: '工作台', permission: 'dashboard:view' } },
+      { path: 'equipment', component: lazyView('../views/BusinessListView.vue'), meta: { title: '设备管理', module: 'equipment', permission: 'equipment:view' } },
+      { path: 'rooms', component: lazyView('../views/BusinessListView.vue'), meta: { title: '场地预约', module: 'rooms', permission: 'room:view' } },
+      { path: 'iot', component: lazyView('../views/IotView.vue'), meta: { title: '环境监测', permission: 'iot:view' } },
+      { path: 'safety', component: lazyView('../views/BusinessListView.vue'), meta: { title: '安全管理', module: 'safety', permission: 'safety:view' } },
+      { path: 'teaching', component: lazyView('../views/TeachingView.vue'), meta: { title: '教学管理', permission: 'teaching:view' } },
+      { path: 'materials', component: lazyView('../views/BusinessListView.vue'), meta: { title: '耗材药剂', module: 'materials', permission: 'material:view' } },
+      { path: 'efficiency', component: lazyView('../views/EfficiencyView.vue'), meta: { title: '效能管理', permission: 'efficiency:view' } },
+      { path: 'extensions', component: lazyView('../views/ExtensionsView.vue'), meta: { title: '扩展模块' } },
+      { path: 'system', component: lazyView('../views/SystemView.vue'), meta: { title: '系统管理', permission: 'system:view' } },
+    ],
+  },
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+})
+
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+  if (!to.meta.public && !auth.isAuthenticated) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  const permission = to.meta.permission as string | undefined
+  if (permission && !auth.can(permission)) {
+    return { path: '/dashboard' }
+  }
+  return true
+})
+
+export default router
