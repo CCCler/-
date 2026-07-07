@@ -269,6 +269,39 @@ select {
   --el-table-border-color: var(--lab-line);
 }
 
+.business-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 224px;
+  white-space: nowrap;
+}
+
+.business-actions .el-button {
+  margin-left: 0;
+  min-width: 64px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+
+.business-actions .el-button--primary.is-plain {
+  --el-button-bg-color: #eef7f4;
+  --el-button-border-color: rgba(38, 124, 104, 0.46);
+  --el-button-text-color: var(--lab-green);
+  --el-button-hover-bg-color: var(--lab-green);
+  --el-button-hover-border-color: var(--lab-green);
+  --el-button-hover-text-color: #ffffff;
+}
+
+.business-actions .el-button--warning.is-plain {
+  --el-button-bg-color: #fff6e8;
+  --el-button-border-color: rgba(201, 137, 43, 0.5);
+  --el-button-text-color: #9b651d;
+  --el-button-hover-bg-color: var(--lab-amber);
+  --el-button-hover-border-color: var(--lab-amber);
+  --el-button-hover-text-color: #ffffff;
+}
+
 .dashboard-hero {
   min-height: 156px;
   margin-bottom: 16px;

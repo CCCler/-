@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import * as Icons from '@element-plus/icons-vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { businessApi } from '../api/modules'
@@ -59,11 +60,13 @@ watch(moduleName, load)
         </el-table-column>
         <el-table-column prop="owner" label="负责人" width="140" />
         <el-table-column prop="updatedAt" label="更新时间" width="180" />
-        <el-table-column label="操作" fixed="right" width="220">
+        <el-table-column label="操作" fixed="right" width="260">
           <template #default>
-            <el-button text>查看</el-button>
-            <el-button text>编辑</el-button>
-            <el-button text>审批</el-button>
+            <div class="business-actions">
+              <el-button plain size="small" type="primary" :icon="Icons.View">查看</el-button>
+              <el-button plain size="small" type="primary" :icon="Icons.EditPen">编辑</el-button>
+              <el-button plain size="small" type="warning" :icon="Icons.Finished">审批</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
