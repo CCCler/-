@@ -392,3 +392,68 @@ interface PageResult<T> {
    - materials -> `/materials`
 4. `dashboardApi.metrics` 和 `dashboardApi.trend` 改为 dashboard 聚合接口，或拆分调用 IoT/效能/安全接口。
 5. IoT、教学、效能、系统管理页面由静态数据改为 API 数据。
+
+## 7. 前端 mock/真实接口切换方式
+
+当前前端已经支持 mock 和真实接口双模式，默认仍走 mock，因此后端接口没写完时页面不会坏。
+
+在 `frontend/.env.local` 中配置：
+
+```env
+VITE_USE_MOCK=true
+VITE_REAL_API_MODULES=
+```
+
+### 7.1 只测试某个已完成模块
+
+如果后端只完成了登录和设备模块：
+
+```env
+VITE_USE_MOCK=true
+VITE_REAL_API_MODULES=auth,equipment
+```
+
+然后重启前端：
+
+```bash
+npm run dev
+```
+
+效果：
+
+- `auth` 走真实 `POST /api/auth/login`
+- `equipment` 走真实 `GET /api/equipment`
+- 其它模块继续使用 mock，不影响页面展示
+
+### 7.2 测试全部真实接口
+
+所有模块接口都完成后：
+
+```env
+VITE_USE_MOCK=false
+```
+
+然后重启前端。此时当前已封装的 API 都会走真实后端。
+
+### 7.3 当前已支持模块名
+
+```text
+auth
+dashboard
+equipment
+rooms
+safety
+materials
+```
+
+### 7.4 当前真实接口映射
+
+| 模块名 | 前端方法 | 真实接口 |
+| --- | --- | --- |
+| `auth` | `authApi.login` | `POST /api/auth/login` |
+| `dashboard` | `dashboardApi.metrics` | `GET /api/dashboard/summary` |
+| `dashboard` | `dashboardApi.trend` | `GET /api/dashboard/trends` |
+| `equipment` | `businessApi.list('equipment')` | `GET /api/equipment` |
+| `rooms` | `businessApi.list('rooms')` | `GET /api/rooms` |
+| `safety` | `businessApi.list('safety')` | `GET /api/safety/events` |
+| `materials` | `businessApi.list('materials')` | `GET /api/materials` |

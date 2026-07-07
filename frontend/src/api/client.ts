@@ -17,6 +17,23 @@ export const http = axios.create({
   timeout: 10000,
 })
 
+export function isMockMode(moduleName?: string): boolean {
+  if (import.meta.env.VITE_USE_MOCK === 'false') {
+    return false
+  }
+
+  if (!moduleName) {
+    return true
+  }
+
+  const realModules = (import.meta.env.VITE_REAL_API_MODULES ?? '')
+    .split(',')
+    .map((item: string) => item.trim())
+    .filter(Boolean)
+
+  return !realModules.includes(moduleName)
+}
+
 export function makeMockResponse<T>(data: T): ApiResponse<T> {
   return {
     code: 0,
