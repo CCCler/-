@@ -8,14 +8,24 @@ import PermissionButton from '../components/PermissionButton.vue'
 import SearchPanel from '../components/SearchPanel.vue'
 import StatusTag from '../components/StatusTag.vue'
 import type { BusinessRecord, PageResult } from '../types/api'
+import {
+  buildReservationRange,
+  getReservationDayOptions,
+  getReservationMonthOptions,
+  reservationTimeSlots,
+} from '../utils/reservationTime'
 
 type BusinessModule = 'equipment' | 'rooms' | 'safety' | 'materials'
 type ManagedModule = 'equipment' | 'rooms'
 
 const route = useRoute()
+const currentYear = new Date().getFullYear()
+const initialMonth = new Date().getMonth() + 1
+const initialDay = new Date().getDate()
 const loading = ref(false)
 const actionLoading = ref(false)
 const page = ref<PageResult<BusinessRecord>>({ records: [], total: 0, page: 1, size: 10 })
+let loadRequestId = 0
 const moduleName = computed(() => (route.meta.module as BusinessModule | undefined) ?? 'equipment')
 const isManagedModule = computed(() => moduleName.value === 'equipment' || moduleName.value === 'rooms')
 const managedModule = computed(() => moduleName.value as ManagedModule)
@@ -38,8 +48,9 @@ const borrowForm = reactive({
 })
 
 const reservationForm = reactive({
-  startTime: '',
-  endTime: '',
+  month: initialMonth,
+  day: initialDay,
+  slotIndex: 0,
   purpose: '',
   participantCount: 1,
 })
@@ -78,17 +89,28 @@ const createTitle = computed(() => (moduleName.value === 'equipment' ? '设备�
 const detailTitle = computed(() => (moduleName.value === 'equipment' ? '设备详情' : '实验室详情'))
 const approvalTitle = computed(() => (moduleName.value === 'equipment' ? '设备借用审批' : '场地预约审批'))
 
+const reservationMonthOptions = computed(() => getReservationMonthOptions())
+const reservationDayOptions = computed(() => getReservationDayOptions(currentYear, reservationForm.month))
+const selectedReservationSlot = computed(() => reservationTimeSlots[reservationForm.slotIndex])
+
 async function load() {
+  const requestId = ++loadRequestId
+  const requestedModule = moduleName.value
   loading.value = true
   try {
-    page.value = await businessApi.list(moduleName.value, {
+    const nextPage = await businessApi.list(requestedModule, {
       keyword: query.keyword,
       status: query.status,
       page: 1,
       size: 10,
     })
+    if (requestId === loadRequestId && requestedModule === moduleName.value) {
+      page.value = nextPage
+    }
   } finally {
-    loading.value = false
+    if (requestId === loadRequestId) {
+      loading.value = false
+    }
   }
 }
 
@@ -102,8 +124,9 @@ function resetForms() {
   borrowForm.startTime = ''
   borrowForm.endTime = ''
   borrowForm.purpose = ''
-  reservationForm.startTime = ''
-  reservationForm.endTime = ''
+  reservationForm.month = initialMonth
+  reservationForm.day = initialDay
+  reservationForm.slotIndex = 0
   reservationForm.purpose = ''
   reservationForm.participantCount = 1
   equipmentForm.status = 'available'
@@ -173,10 +196,20 @@ async function submitCreate() {
       ElMessage.success('设备借用申请已提交')
     } else if (moduleName.value === 'rooms') {
       if (!currentRow.value) return
+      if (!selectedReservationSlot.value) {
+        ElMessage.warning('请选择预约时段')
+        return
+      }
+      const reservationRange = buildReservationRange(
+        currentYear,
+        reservationForm.month,
+        reservationForm.day,
+        selectedReservationSlot.value,
+      )
       await businessApi.createReservation({
         roomId: currentRow.value.id,
-        startTime: reservationForm.startTime,
-        endTime: reservationForm.endTime,
+        startTime: reservationRange.startTime,
+        endTime: reservationRange.endTime,
         purpose: reservationForm.purpose,
         participantCount: reservationForm.participantCount,
       })
@@ -232,7 +265,18 @@ async function submitApproval(approved: boolean) {
   }
 }
 
+watch(
+  () => reservationForm.month,
+  () => {
+    if (!reservationDayOptions.value.some((option) => option.value === reservationForm.day)) {
+      reservationForm.day = reservationDayOptions.value[0]?.value ?? initialDay
+    }
+  },
+)
+
 watch(moduleName, () => {
+  page.value = { records: [], total: 0, page: 1, size: 10 }
+  currentRow.value = null
   reset()
 })
 
@@ -317,10 +361,40 @@ load()
         </template>
         <template v-else>
           <el-form-item label="开始时间">
-            <el-input v-model="reservationForm.startTime" placeholder="2026-07-12T09:00:00" />
+            <template #label>预约日期</template>
+            <div class="reservation-date-grid">
+              <el-select v-model="reservationForm.month" aria-label="选择月份">
+                <el-option
+                  v-for="item in reservationMonthOptions"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
+                />
+              </el-select>
+              <el-select v-model="reservationForm.day" aria-label="选择日期">
+                <el-option
+                  v-for="item in reservationDayOptions"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
+                />
+              </el-select>
+            </div>
           </el-form-item>
           <el-form-item label="结束时间">
-            <el-input v-model="reservationForm.endTime" placeholder="2026-07-12T10:00:00" />
+            <template #label>预约时段</template>
+            <div class="reservation-slot-group">
+              <button
+                v-for="(slot, index) in reservationTimeSlots"
+                :key="slot.label"
+                class="reservation-slot-button"
+                :class="{ 'is-active': reservationForm.slotIndex === index }"
+                type="button"
+                @click="reservationForm.slotIndex = index"
+              >
+                {{ slot.label }}
+              </button>
+            </div>
           </el-form-item>
           <el-form-item label="人数">
             <el-input-number v-model="reservationForm.participantCount" :min="1" />
@@ -397,5 +471,49 @@ load()
   white-space: pre-wrap;
   word-break: break-word;
   font-family: inherit;
+}
+
+.reservation-date-grid {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(120px, 1fr);
+  gap: 12px;
+  width: 100%;
+}
+
+.reservation-slot-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.reservation-slot-button {
+  min-height: 38px;
+  border: 1px solid #b8c3d6;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #26364f;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.reservation-slot-button:hover,
+.reservation-slot-button.is-active {
+  border-color: #2563eb;
+  background: #eaf1ff;
+  color: #123a8c;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+@media (max-width: 560px) {
+  .reservation-date-grid,
+  .reservation-slot-group {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

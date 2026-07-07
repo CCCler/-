@@ -81,7 +81,7 @@ function logout() {
         </div>
       </header>
       <section class="lab-content">
-        <RouterView />
+        <RouterView :key="route.fullPath" />
       </section>
     </main>
   </div>

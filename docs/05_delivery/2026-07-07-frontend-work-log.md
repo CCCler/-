@@ -134,6 +134,112 @@
 
 - `ee810a2 style(frontend): emphasize business row actions`
 
+### 4.8 mock/API 切换改造
+
+根据后端分模块开发进度，前端接口层已改造为“默认 mock、按模块切真实接口”的双模式方案，避免后端接口未全部完成时页面报错或空白。
+
+已完成内容：
+
+- 在 `frontend/src/api/client.ts` 新增 `isMockMode(moduleName?)`。
+- 默认仍使用 mock 数据，保证前端页面可独立展示。
+- 支持通过 `VITE_USE_MOCK=false` 将当前已封装接口全部切到真实后端。
+- 支持通过 `VITE_REAL_API_MODULES` 只切换部分已完成模块。
+- 在 `frontend/src/api/modules.ts` 为以下模块增加真实接口映射：
+  - `auth` -> `POST /api/auth/login`
+  - `dashboard` -> `GET /api/dashboard/summary`、`GET /api/dashboard/trends`
+  - `equipment` -> `GET /api/equipment`
+  - `rooms` -> `GET /api/rooms`
+  - `safety` -> `GET /api/safety/events`
+  - `materials` -> `GET /api/materials`
+- 新增 `frontend/.env.example`，记录环境变量示例。
+- 更新 `frontend/README.md` 与 `api/frontend-api-alignment.md`，说明后端完成某个模块后如何局部联调。
+
+切换方式：
+
+```env
+# 默认 mock
+VITE_USE_MOCK=true
+VITE_REAL_API_MODULES=
+```
+
+```env
+# 只测试登录和设备模块真实接口
+VITE_USE_MOCK=true
+VITE_REAL_API_MODULES=auth,equipment
+```
+
+```env
+# 全部切真实接口
+VITE_USE_MOCK=false
+```
+
+每次修改 `frontend/.env.local` 后需要重启前端服务：
+
+```bash
+npm run dev
+```
+
+验证结果：
+
+- `npm.cmd test`：12 个测试文件、27 个测试通过。
+- `npm.cmd run build`：构建通过。
+
+### 4.9 场地预约时间选择优化
+
+根据测试反馈，场地预约原先需要用户手动填写 `startTime` 和 `endTime`，格式类似 `2026-07-12T09:00:00`，存在输入成本高、格式容易错误、可能提交非法时间段的问题。
+
+本次已完成以下调整：
+
+- 将场地预约申请表单中的手写开始时间、结束时间，改为“月份 + 日期 + 固定时段”的选择式交互。
+- 固定时段包括：
+  - `08:00-09:40`
+  - `10:00-11:40`
+  - `14:00-15:40`
+  - `16:00-17:40`
+  - `19:00-20:40`
+- 前端根据选择结果自动生成后端接口仍然需要的 `startTime` 和 `endTime` 字段，保持 `POST /api/reservations` 接口入参不变。
+- 新增 `frontend/src/utils/reservationTime.ts`，集中处理预约日期、可选日期、固定时段和时间字符串转换逻辑。
+- 新增 `frontend/src/utils/reservationTime.test.ts`，验证时间段转换和当前月份不可选择过去日期的规则。
+- 更新 `frontend/src/views/BusinessListView.vue`，完成预约弹窗 UI 和提交逻辑调整。
+- 更新 `frontend/src/views/BusinessListView.test.ts`，补充场地预约表单使用选择器和时段按钮的测试。
+
+验证结果：
+
+```bash
+npm.cmd run test -- src/utils/reservationTime.test.ts src/views/BusinessListView.test.ts
+npm.cmd run build
+```
+
+结果均通过。
+
+### 4.10 业务模块切换状态串页修复
+
+在真实 API 联调 rooms 和 equipment 时发现，快速切换业务模块后，不同模块的状态可能串页显示。例如设备管理中的“借用中 / 可用 / 可用”可能被场地预约接口返回的“开放 / 开放 / 开放”覆盖；安全管理中的“已分派”也可能出现在场地预约列表中。
+
+根因分析：
+
+- `equipment`、`rooms`、`safety`、`materials` 共用同一个 `BusinessListView.vue`。
+- Vue Router 在多个路由指向同一个组件时会复用组件实例。
+- 列表请求是异步的，旧模块请求如果晚于新模块请求返回，就会覆盖当前页面的 `page.records`。
+- 因此该问题不是 mock 数据问题，也不是后端状态字段错误，而是前端页面复用和异步请求乱序导致的状态污染。
+
+本次已完成以下修复：
+
+- 在 `frontend/src/layouts/MainLayout.vue` 中，为 `<RouterView>` 增加 `:key="route.fullPath"`，切换业务路由时强制重建页面实例，减少跨模块状态残留。
+- 在 `frontend/src/views/BusinessListView.vue` 的 `load()` 中增加请求编号 `loadRequestId`。
+- 只有“最后一次请求”且“请求发起时的模块仍等于当前模块”时，才允许写入 `page.records`。
+- 切换业务模块时立即清空旧表格数据和当前选中行，避免加载期间继续展示上一个模块的数据。
+- 在 `frontend/src/views/BusinessListView.test.ts` 中新增测试，复现并验证旧模块响应晚返回时不会覆盖当前模块列表。
+
+验证结果：
+
+```bash
+npm.cmd run test -- src/views/BusinessListView.test.ts src/layouts/MainLayout.test.ts src/utils/reservationTime.test.ts
+npm.cmd run build
+```
+
+结果均通过。
+
 ## 5. 测试与构建
 
 已执行：
@@ -145,7 +251,7 @@ npm.cmd run build
 
 当前结果：
 
-- 测试：12 个测试文件，24 个测试全部通过。
+- 测试：12 个测试文件，27 个测试全部通过。
 - 构建：通过。
 - 浏览器验证：登录、首页、设备管理、IoT、效能、扩展模块、系统管理等页面可访问。
 - 响应式验证：窄屏下侧栏隐藏、顶部栏纵向排列、无横向溢出。
@@ -157,7 +263,7 @@ npm.cmd run build
 
 ## 6. 当前限制
 
-- 后端接口尚未实现，前端当前使用 mock API。
+- 前端默认仍使用 mock API；后端完成模块后可通过 `VITE_REAL_API_MODULES` 局部切换真实接口。
 - 查询、查看、编辑、审批按钮目前只完成视觉与入口，未接入真实业务动作。
 - IoT、教学、效能、系统管理页面部分数据仍为页面内静态数据或直接引用 mock 数据。
 - 文件上传、报表导出、审批流、字典、接口日志等深层功能待后端接口完成后联调。
