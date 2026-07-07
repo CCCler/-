@@ -52,6 +52,9 @@ router.beforeEach(async (to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
   await auth.restoreSession()
+  if (!to.meta.public && !auth.isAuthenticated) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
   const permission = to.meta.permission as string | undefined
   if (permission && !auth.can(permission)) {
     return { path: '/dashboard' }

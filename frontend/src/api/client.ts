@@ -17,6 +17,14 @@ export const http = axios.create({
   timeout: 10000,
 })
 
+http.interceptors.request.use((config) => {
+  const token = localStorage.getItem('lab-platform-token')
+  if (token && !token.startsWith('mock-token-')) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
 export function isMockMode(moduleName?: string): boolean {
   if (import.meta.env.VITE_USE_MOCK === 'false') {
     return false

@@ -49,6 +49,33 @@ export interface BusinessRecord {
   status: string
   owner: string
   updatedAt: string
+  [key: string]: unknown
+}
+
+export interface ApprovalPayload {
+  status: 'approved' | 'rejected'
+  comment?: string
+}
+
+export interface BorrowPayload {
+  equipmentId: number
+  startTime: string
+  endTime: string
+  purpose: string
+}
+
+export interface MaintenancePayload {
+  equipmentId: number
+  faultDesc: string
+  priority: string
+}
+
+export interface ReservationPayload {
+  roomId: number
+  purpose: string
+  startTime: string
+  endTime: string
+  participantCount: number
 }
 
 export interface Metric {

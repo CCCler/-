@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import * as Icons from '@element-plus/icons-vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { businessApi } from '../api/modules'
 import PermissionButton from '../components/PermissionButton.vue'
@@ -9,20 +10,233 @@ import StatusTag from '../components/StatusTag.vue'
 import type { BusinessRecord, PageResult } from '../types/api'
 
 type BusinessModule = 'equipment' | 'rooms' | 'safety' | 'materials'
+type ManagedModule = 'equipment' | 'rooms'
 
 const route = useRoute()
 const loading = ref(false)
+const actionLoading = ref(false)
 const page = ref<PageResult<BusinessRecord>>({ records: [], total: 0, page: 1, size: 10 })
 const moduleName = computed(() => (route.meta.module as BusinessModule | undefined) ?? 'equipment')
+const isManagedModule = computed(() => moduleName.value === 'equipment' || moduleName.value === 'rooms')
+const managedModule = computed(() => moduleName.value as ManagedModule)
+
+const query = reactive({ keyword: '', status: '' })
+const detailVisible = ref(false)
+const createVisible = ref(false)
+const equipmentActionVisible = ref(false)
+const approvalVisible = ref(false)
+const approvalComment = ref('')
+const detail = ref<Record<string, unknown>>({})
+const currentRow = ref<BusinessRecord | null>(null)
+const pendingApprovals = ref<BusinessRecord[]>([])
+const selectedApprovalId = ref<number>()
+
+const borrowForm = reactive({
+  startTime: '',
+  endTime: '',
+  purpose: '',
+})
+
+const reservationForm = reactive({
+  startTime: '',
+  endTime: '',
+  purpose: '',
+  participantCount: 1,
+})
+
+const equipmentForm = reactive({
+  status: 'available',
+  faultDesc: '',
+  priority: 'normal',
+})
+
+const statusOptions = computed(() => {
+  if (moduleName.value === 'equipment') {
+    return [
+      { label: '全部', value: '' },
+      { label: '可用', value: 'available' },
+      { label: '借用中', value: 'borrowed' },
+      { label: '维修中', value: 'maintenance' },
+      { label: '已报废', value: 'scrapped' },
+    ]
+  }
+  if (moduleName.value === 'rooms') {
+    return [
+      { label: '全部', value: '' },
+      { label: '开放', value: 'open' },
+      { label: '关闭', value: 'closed' },
+    ]
+  }
+  return [
+    { label: '全部', value: '' },
+    { label: '待审批', value: 'pending' },
+    { label: '预警', value: 'warning' },
+  ]
+})
+
+const createTitle = computed(() => (moduleName.value === 'equipment' ? '设备借用申请' : '场地预约申请'))
+const detailTitle = computed(() => (moduleName.value === 'equipment' ? '设备详情' : '实验室详情'))
+const approvalTitle = computed(() => (moduleName.value === 'equipment' ? '设备借用审批' : '场地预约审批'))
 
 async function load() {
   loading.value = true
-  page.value = await businessApi.list(moduleName.value)
-  loading.value = false
+  try {
+    page.value = await businessApi.list(moduleName.value, {
+      keyword: query.keyword,
+      status: query.status,
+      page: 1,
+      size: 10,
+    })
+  } finally {
+    loading.value = false
+  }
 }
 
-onMounted(load)
-watch(moduleName, load)
+function reset() {
+  query.keyword = ''
+  query.status = ''
+  load()
+}
+
+function resetForms() {
+  borrowForm.startTime = ''
+  borrowForm.endTime = ''
+  borrowForm.purpose = ''
+  reservationForm.startTime = ''
+  reservationForm.endTime = ''
+  reservationForm.purpose = ''
+  reservationForm.participantCount = 1
+  equipmentForm.status = 'available'
+  equipmentForm.faultDesc = ''
+  equipmentForm.priority = 'normal'
+}
+
+async function openDetail(row: BusinessRecord) {
+  if (!isManagedModule.value) return
+  currentRow.value = row
+  detail.value = await businessApi.detail(managedModule.value, row.id)
+  detailVisible.value = true
+}
+
+function openCreate() {
+  if (!isManagedModule.value) {
+    ElMessage.info('该模块暂未接入操作接口')
+    return
+  }
+  if (!currentRow.value) {
+    ElMessage.info(moduleName.value === 'equipment' ? '请先在列表中选择一台设备' : '请先在列表中选择一个实验室')
+    return
+  }
+  resetForms()
+  createVisible.value = true
+}
+
+function openEquipmentAction(row: BusinessRecord) {
+  if (moduleName.value !== 'equipment') {
+    ElMessage.info('场地信息暂不支持编辑，请使用预约和审批流程')
+    return
+  }
+  currentRow.value = row
+  equipmentForm.status = row.status
+  equipmentForm.faultDesc = ''
+  equipmentForm.priority = 'normal'
+  equipmentActionVisible.value = true
+}
+
+async function openApproval(row: BusinessRecord) {
+  if (!isManagedModule.value) return
+  currentRow.value = row
+  pendingApprovals.value = await businessApi.pendingApprovals(managedModule.value, row.id)
+  if (!pendingApprovals.value.length) {
+    ElMessage.info('当前记录没有待审批申请')
+    return
+  }
+  selectedApprovalId.value = pendingApprovals.value[0].id
+  approvalComment.value = ''
+  approvalVisible.value = true
+}
+
+async function submitCreate() {
+  if (!currentRow.value && moduleName.value !== 'rooms') {
+    return
+  }
+  actionLoading.value = true
+  try {
+    if (moduleName.value === 'equipment') {
+      if (!currentRow.value) return
+      await businessApi.createBorrow({
+        equipmentId: currentRow.value.id,
+        startTime: borrowForm.startTime,
+        endTime: borrowForm.endTime,
+        purpose: borrowForm.purpose,
+      })
+      ElMessage.success('设备借用申请已提交')
+    } else if (moduleName.value === 'rooms') {
+      if (!currentRow.value) return
+      await businessApi.createReservation({
+        roomId: currentRow.value.id,
+        startTime: reservationForm.startTime,
+        endTime: reservationForm.endTime,
+        purpose: reservationForm.purpose,
+        participantCount: reservationForm.participantCount,
+      })
+      ElMessage.success('场地预约申请已提交')
+    }
+    createVisible.value = false
+    await load()
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+function openCreateForRow(row: BusinessRecord) {
+  currentRow.value = row
+  openCreate()
+}
+
+async function submitEquipmentAction() {
+  if (!currentRow.value) return
+  actionLoading.value = true
+  try {
+    if (equipmentForm.faultDesc.trim()) {
+      await businessApi.createMaintenanceOrder({
+        equipmentId: currentRow.value.id,
+        faultDesc: equipmentForm.faultDesc,
+        priority: equipmentForm.priority,
+      })
+      ElMessage.success('维修工单已创建')
+    } else {
+      await businessApi.updateEquipmentStatus(currentRow.value.id, equipmentForm.status)
+      ElMessage.success('设备状态已更新')
+    }
+    equipmentActionVisible.value = false
+    await load()
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function submitApproval(approved: boolean) {
+  if (!selectedApprovalId.value || !isManagedModule.value) return
+  actionLoading.value = true
+  try {
+    await businessApi.approve(managedModule.value, selectedApprovalId.value, {
+      status: approved ? 'approved' : 'rejected',
+      comment: approvalComment.value,
+    })
+    ElMessage.success(approved ? '审批已通过' : '审批已驳回')
+    approvalVisible.value = false
+    await load()
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+watch(moduleName, () => {
+  reset()
+})
+
+load()
 </script>
 
 <template>
@@ -30,21 +244,20 @@ watch(moduleName, load)
     <div class="lab-page-header">
       <div>
         <h1>{{ route.meta.title }}</h1>
-        <p>支持查询、状态查看、业务操作与审批入口。</p>
+        <p>支持查询、状态查看、业务申请与审批处理。</p>
       </div>
-      <PermissionButton type="primary">新增</PermissionButton>
+      <PermissionButton type="primary" @click="openCreate">
+        {{ moduleName === 'equipment' ? '借用申请' : moduleName === 'rooms' ? '预约申请' : '新增' }}
+      </PermissionButton>
     </div>
 
-    <SearchPanel @search="load" @reset="load">
+    <SearchPanel @search="load" @reset="reset">
       <el-form-item label="关键词">
-        <el-input placeholder="编号 / 名称 / 负责人" />
+        <el-input v-model="query.keyword" placeholder="编号 / 名称 / 负责人" />
       </el-form-item>
       <el-form-item label="状态">
-        <el-select placeholder="全部" style="width: 140px">
-          <el-option label="全部" value="" />
-          <el-option label="可用" value="available" />
-          <el-option label="待审批" value="pending" />
-          <el-option label="预警" value="warning" />
+        <el-select v-model="query.status" placeholder="全部" style="width: 140px">
+          <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </el-form-item>
     </SearchPanel>
@@ -60,16 +273,129 @@ watch(moduleName, load)
         </el-table-column>
         <el-table-column prop="owner" label="负责人" width="140" />
         <el-table-column prop="updatedAt" label="更新时间" width="180" />
-        <el-table-column label="操作" fixed="right" width="260">
-          <template #default>
+        <el-table-column label="操作" fixed="right" width="320">
+          <template #default="{ row }">
             <div class="business-actions">
-              <el-button plain size="small" type="primary" :icon="Icons.View">查看</el-button>
-              <el-button plain size="small" type="primary" :icon="Icons.EditPen">编辑</el-button>
-              <el-button plain size="small" type="warning" :icon="Icons.Finished">审批</el-button>
+              <el-button plain size="small" type="primary" :icon="Icons.View" @click="openDetail(row)">查看</el-button>
+              <el-button plain size="small" type="success" :icon="Icons.Plus" @click="openCreateForRow(row)">
+                {{ moduleName === 'equipment' ? '借用' : '预约' }}
+              </el-button>
+              <el-button plain size="small" type="primary" :icon="Icons.EditPen" @click="openEquipmentAction(row)">
+                {{ moduleName === 'equipment' ? '状态/维修' : '编辑' }}
+              </el-button>
+              <el-button plain size="small" type="warning" :icon="Icons.Finished" @click="openApproval(row)">审批</el-button>
             </div>
           </template>
         </el-table-column>
       </el-table>
     </el-card>
+
+    <el-drawer v-model="detailVisible" :title="detailTitle" size="420px">
+      <el-descriptions :column="1" border>
+        <el-descriptions-item v-for="(value, key) in detail" :key="key" :label="String(key)">
+          <pre v-if="Array.isArray(value)" class="json-preview">{{ JSON.stringify(value, null, 2) }}</pre>
+          <span v-else>{{ value }}</span>
+        </el-descriptions-item>
+      </el-descriptions>
+    </el-drawer>
+
+    <el-dialog v-model="createVisible" :title="createTitle" width="520px">
+      <el-form label-width="90px">
+        <el-form-item label="对象">
+          <el-input :model-value="currentRow ? `${currentRow.code} / ${currentRow.name}` : '请先选择列表记录'" disabled />
+        </el-form-item>
+        <template v-if="moduleName === 'equipment'">
+          <el-form-item label="开始时间">
+            <el-input v-model="borrowForm.startTime" placeholder="2026-07-12T09:00:00" />
+          </el-form-item>
+          <el-form-item label="结束时间">
+            <el-input v-model="borrowForm.endTime" placeholder="2026-07-12T10:00:00" />
+          </el-form-item>
+          <el-form-item label="用途">
+            <el-input v-model="borrowForm.purpose" type="textarea" />
+          </el-form-item>
+        </template>
+        <template v-else>
+          <el-form-item label="开始时间">
+            <el-input v-model="reservationForm.startTime" placeholder="2026-07-12T09:00:00" />
+          </el-form-item>
+          <el-form-item label="结束时间">
+            <el-input v-model="reservationForm.endTime" placeholder="2026-07-12T10:00:00" />
+          </el-form-item>
+          <el-form-item label="人数">
+            <el-input-number v-model="reservationForm.participantCount" :min="1" />
+          </el-form-item>
+          <el-form-item label="用途">
+            <el-input v-model="reservationForm.purpose" type="textarea" />
+          </el-form-item>
+        </template>
+      </el-form>
+      <template #footer>
+        <el-button @click="createVisible = false">取消</el-button>
+        <el-button type="primary" :loading="actionLoading" @click="submitCreate">提交</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="equipmentActionVisible" title="设备状态 / 维修" width="520px">
+      <el-form label-width="90px">
+        <el-form-item label="设备">
+          <el-input :model-value="currentRow ? `${currentRow.code} / ${currentRow.name}` : ''" disabled />
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="equipmentForm.status">
+            <el-option label="可用" value="available" />
+            <el-option label="借用中" value="borrowed" />
+            <el-option label="维修中" value="maintenance" />
+            <el-option label="已报废" value="scrapped" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="故障描述">
+          <el-input v-model="equipmentForm.faultDesc" type="textarea" placeholder="填写后会创建维修工单；留空则只修改状态" />
+        </el-form-item>
+        <el-form-item label="优先级">
+          <el-select v-model="equipmentForm.priority">
+            <el-option label="普通" value="normal" />
+            <el-option label="高" value="high" />
+            <el-option label="紧急" value="urgent" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="equipmentActionVisible = false">取消</el-button>
+        <el-button type="primary" :loading="actionLoading" @click="submitEquipmentAction">提交</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="approvalVisible" :title="approvalTitle" width="560px">
+      <el-form label-width="90px">
+        <el-form-item label="待审批">
+          <el-select v-model="selectedApprovalId" style="width: 100%">
+            <el-option
+              v-for="item in pendingApprovals"
+              :key="item.id"
+              :label="`${item.code} / ${item.owner} / ${String(item.purpose ?? '')}`"
+              :value="item.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="审批意见">
+          <el-input v-model="approvalComment" type="textarea" placeholder="填写审批意见" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="approvalVisible = false">取消</el-button>
+        <el-button :loading="actionLoading" @click="submitApproval(false)">驳回</el-button>
+        <el-button type="primary" :loading="actionLoading" @click="submitApproval(true)">通过</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.json-preview {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+}
+</style>
