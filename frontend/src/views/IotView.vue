@@ -3,12 +3,12 @@ import TrendChart from '../components/TrendChart.vue'
 import { trend } from '../mock/data'
 
 const metrics = [
-  ['娓╁害', '24.8掳C'],
-  ['婀垮害', '47%'],
-  ['鐑熼浘', '姝ｅ父'],
+  ['温度', '24.8°C'],
+  ['湿度', '47%'],
+  ['烟雾', '正常'],
   ['PM2.5', '37'],
-  ['VOC', '棰勮'],
-  ['鐢ㄧ數', '12.4kW'],
+  ['VOC', '预警'],
+  ['用电', '12.4kW'],
 ]
 </script>
 
@@ -16,11 +16,11 @@ const metrics = [
   <div>
     <div class="lab-page-header">
       <div>
-        <h1>瀹炴椂鐜鐪嬫澘</h1>
-        <p>娓╂箍搴︺€佺儫闆俱€丳M2.5銆乂OC 涓庣敤鐢佃秼鍔跨洃娴嬨€?</p>
+        <h1>实时环境看板</h1>
+        <p>温湿度、烟雾、PM2.5、VOC 与用电趋势监测。</p>
       </div>
       <el-select model-value="LAB-B402" style="width: 180px">
-        <el-option label="鐗╄仈缃戝畨鍏ㄥ疄楠屽B402" value="LAB-B402" />
+        <el-option label="物联网安全实验室B402" value="LAB-B402" />
       </el-select>
     </div>
 

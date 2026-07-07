@@ -14,4 +14,13 @@ describe('router guard', () => {
 
     expect(router.currentRoute.value.path).toBe('/login')
   })
+
+  it('restores permissions from persisted token before checking protected routes', async () => {
+    localStorage.setItem('lab-platform-token', 'mock-token-admin')
+
+    await router.push('/system')
+    await router.isReady()
+
+    expect(router.currentRoute.value.path).toBe('/system')
+  })
 })

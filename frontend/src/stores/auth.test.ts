@@ -28,4 +28,15 @@ describe('auth store', () => {
     expect(auth.token).toBe('')
     expect(auth.user).toBeNull()
   })
+
+  it('restores user, permissions, and menus from a persisted mock token', async () => {
+    localStorage.setItem('lab-platform-token', 'mock-token-admin')
+    const auth = useAuthStore()
+
+    await auth.restoreSession()
+
+    expect(auth.user?.username).toBe('admin')
+    expect(auth.permissions).toContain('system:view')
+    expect(auth.menus.some((menu) => menu.path === '/system')).toBe(true)
+  })
 })

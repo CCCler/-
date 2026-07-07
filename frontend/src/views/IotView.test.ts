@@ -14,7 +14,7 @@ describe('IotView', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('瀹炴椂鐜鐪嬫澘')
+    expect(wrapper.text()).toContain('实时环境看板')
     expect(wrapper.text()).toContain('PM2.5')
     expect(wrapper.text()).toContain('VOC')
   })

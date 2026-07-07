@@ -8,10 +8,10 @@ import { dashboardMetrics, trend } from '../mock/data'
   <div>
     <div class="lab-page-header">
       <div>
-        <h1>鏁堣兘绠＄悊</h1>
-        <p>璁惧鍒╃敤鐜囥€佸満鍦板埄鐢ㄧ巼銆佸畨鍏ㄩ棴鐜巼涓庡簱瀛橀璀︺€?</p>
+        <h1>效能管理</h1>
+        <p>设备利用率、场地利用率、安全闭环率与库存预警。</p>
       </div>
-      <el-button type="primary">瀵煎嚭鎶ヨ〃</el-button>
+      <el-button type="primary">导出报表</el-button>
     </div>
 
     <div class="lab-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr))">

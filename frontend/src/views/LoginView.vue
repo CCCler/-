@@ -37,7 +37,7 @@ async function submit() {
           <el-form-item label="验证码">
             <el-input v-model="form.captcha" placeholder="验证码" />
           </el-form-item>
-          <el-button class="lab-login__submit" type="primary" native-type="submit">登录</el-button>
+          <el-button class="lab-login__submit" type="primary" native-type="submit" @click="submit">登录</el-button>
         </el-form>
       </el-card>
     </section>

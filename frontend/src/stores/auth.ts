@@ -24,6 +24,17 @@ export const useAuthStore = defineStore('auth', {
       this.menus = result.menus
       localStorage.setItem(TOKEN_KEY, result.token)
     },
+    async restoreSession() {
+      if (!this.token || this.user) return
+
+      const username = this.token.startsWith('mock-token-') ? this.token.replace('mock-token-', '') : 'admin'
+      const result = await authApi.login({ username, password: '' })
+      this.token = result.token
+      this.user = result.user
+      this.permissions = result.permissions
+      this.menus = result.menus
+      localStorage.setItem(TOKEN_KEY, result.token)
+    },
     logout() {
       this.token = ''
       this.user = null
