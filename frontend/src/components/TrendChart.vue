@@ -14,7 +14,7 @@ function render() {
     chart ??= echarts.init(el.value, undefined, { renderer: 'svg' })
     chart.setOption({
       backgroundColor: 'transparent',
-      color: [props.dark ? '#80d8ff' : '#2563eb'],
+      color: [props.dark ? '#76d9c4' : '#267c68'],
       tooltip: { trigger: 'axis' },
       xAxis: {
         type: 'category',
@@ -32,7 +32,7 @@ function render() {
           type: 'line',
           smooth: true,
           data: props.data.map((item) => item.value),
-          areaStyle: {},
+          areaStyle: { opacity: props.dark ? 0.2 : 0.12 },
           symbolSize: 8,
         },
       ],

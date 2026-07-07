@@ -12,6 +12,23 @@ const router = useRouter()
 
 const iconMap = Icons as Record<string, unknown>
 const title = computed(() => route.meta.title ?? '工作台')
+const navGroups = computed(() => {
+  const groups = [
+    { name: '核心业务', paths: ['/dashboard', '/equipment', '/rooms', '/safety', '/materials'] },
+    { name: '运行监控', paths: ['/iot', '/efficiency'] },
+    { name: '教学科研', paths: ['/teaching', '/extensions'] },
+    { name: '系统管理', paths: ['/system'] },
+  ]
+
+  return groups
+    .map((group) => ({
+      ...group,
+      menus: group.paths
+        .map((path) => auth.menus.find((menu) => menu.path === path))
+        .filter((menu): menu is NonNullable<typeof menu> => Boolean(menu)),
+    }))
+    .filter((group) => group.menus.length > 0)
+})
 
 function logout() {
   auth.logout()
@@ -22,31 +39,45 @@ function logout() {
 <template>
   <div class="lab-shell" :class="{ 'is-collapsed': app.sidebarCollapsed }">
     <aside class="lab-sidebar">
-      <h2 v-if="!app.sidebarCollapsed" class="lab-sidebar__title">智慧实验室</h2>
+      <div class="lab-sidebar__brand">
+        <span class="lab-sidebar__mark">L</span>
+        <div v-if="!app.sidebarCollapsed">
+          <p>LabOps Console</p>
+          <h2>智慧实验室运行及管理平台</h2>
+        </div>
+      </div>
       <el-menu
         :collapse="app.sidebarCollapsed"
         router
-        background-color="#17342d"
-        text-color="#dce8e2"
-        active-text-color="#f0b85a"
+        background-color="transparent"
+        text-color="#d7e3de"
+        active-text-color="#ffffff"
       >
-        <el-menu-item v-for="menu in auth.menus" :key="menu.path" :index="menu.path">
-          <el-icon>
-            <component :is="iconMap[menu.icon] ?? Icons.Menu" />
-          </el-icon>
-          <template #title>{{ menu.title }}</template>
-        </el-menu-item>
+        <template v-for="group in navGroups" :key="group.name">
+          <p v-if="!app.sidebarCollapsed" class="lab-sidebar__group">{{ group.name }}</p>
+          <el-menu-item v-for="menu in group.menus" :key="menu.path" :index="menu.path">
+            <el-icon>
+              <component :is="iconMap[menu.icon] ?? Icons.Menu" />
+            </el-icon>
+            <template #title>{{ menu.title }}</template>
+          </el-menu-item>
+        </template>
       </el-menu>
     </aside>
     <main class="lab-main">
       <header class="lab-topbar">
         <div class="lab-topbar__left">
           <el-button text :icon="Icons.Fold" aria-label="切换侧边栏" @click="app.toggleSidebar" />
-          <strong class="lab-topbar__title">{{ title }}</strong>
+          <div>
+            <p class="lab-topbar__eyebrow">计算机学院实验中心</p>
+            <strong class="lab-topbar__title">{{ title }}</strong>
+          </div>
         </div>
         <div class="lab-topbar__right">
+          <el-input class="lab-topbar__search" placeholder="搜索设备 / 场地 / 工单" :prefix-icon="Icons.Search" />
+          <el-button circle :icon="Icons.Bell" aria-label="通知" />
           <span class="lab-topbar__user">{{ auth.user?.realName }}</span>
-          <el-button text @click="logout">退出</el-button>
+          <el-button @click="logout">退出</el-button>
         </div>
       </header>
       <section class="lab-content">
