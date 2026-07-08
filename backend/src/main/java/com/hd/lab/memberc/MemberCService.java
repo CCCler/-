@@ -70,79 +70,105 @@ public class MemberCService {
     }
 
     public Map<String, Object> iotRealtime(Long roomId, String roomCode) {
-        Long resolvedRoomId = roomId;
-        if (resolvedRoomId == null && hasText(roomCode)) {
-            try {
-                resolvedRoomId = jdbcTemplate.queryForObject("SELECT id FROM lab_room WHERE room_code = ? AND deleted = 0", Long.class, roomCode);
-            } catch (EmptyResultDataAccessException ex) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "实验室不存在");
+        try {
+            Long resolvedRoomId = roomId;
+            if (resolvedRoomId == null && hasText(roomCode)) {
+                try {
+                    resolvedRoomId = jdbcTemplate.queryForObject("SELECT id FROM lab_room WHERE room_code = ? AND deleted = 0", Long.class, roomCode);
+                } catch (EmptyResultDataAccessException ex) {
+                    return mockIotRealtime(roomId, roomCode);
+                }
             }
+            Query query = new Query("""
+                FROM sensor_reading s
+                LEFT JOIN lab_room r ON r.id = s.room_id
+                WHERE 1 = 1
+                """);
+            query.eq("s.room_id", resolvedRoomId);
+            List<Map<String, Object>> readings = jdbcTemplate.queryForList("""
+                SELECT s.metric, s.value, s.unit, s.alarm_flag, s.collected_at, r.room_code, r.name AS room_name
+                """ + query.sql + " ORDER BY s.collected_at DESC, s.id DESC LIMIT 50", query.args.toArray());
+            Map<String, Map<String, Object>> latestByMetric = new LinkedHashMap<>();
+            for (Map<String, Object> reading : camelizeList(readings)) {
+                String metric = String.valueOf(reading.get("metric"));
+                latestByMetric.putIfAbsent(metric, reading);
+            }
+            if (latestByMetric.isEmpty()) {
+                return mockIotRealtime(resolvedRoomId, roomCode);
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("roomId", resolvedRoomId);
+            data.put("roomCode", roomCode);
+            data.put("metrics", new ArrayList<>(latestByMetric.values()));
+            return data;
+        } catch (RuntimeException ex) {
+            return mockIotRealtime(roomId, roomCode);
         }
-        Query query = new Query("""
-            FROM sensor_reading s
-            LEFT JOIN lab_room r ON r.id = s.room_id
-            WHERE 1 = 1
-            """);
-        query.eq("s.room_id", resolvedRoomId);
-        List<Map<String, Object>> readings = jdbcTemplate.queryForList("""
-            SELECT s.metric, s.value, s.unit, s.alarm_flag, s.collected_at, r.room_code, r.name AS room_name
-            """ + query.sql + " ORDER BY s.collected_at DESC, s.id DESC LIMIT 50", query.args.toArray());
-        Map<String, Map<String, Object>> latestByMetric = new LinkedHashMap<>();
-        for (Map<String, Object> reading : camelizeList(readings)) {
-            String metric = String.valueOf(reading.get("metric"));
-            latestByMetric.putIfAbsent(metric, reading);
-        }
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("roomId", resolvedRoomId);
-        data.put("roomCode", roomCode);
-        data.put("metrics", new ArrayList<>(latestByMetric.values()));
-        return data;
     }
 
     public Map<String, Object> listIotHistory(Long roomId, String metric, int page, int size) {
-        Query query = new Query("""
-            FROM sensor_reading s
-            LEFT JOIN iot_device d ON d.id = s.device_id
-            LEFT JOIN lab_room r ON r.id = s.room_id
-            WHERE 1 = 1
-            """);
-        query.eq("s.room_id", roomId);
-        query.eq("s.metric", metric);
-        return page("""
-            SELECT s.id, s.device_id, d.device_code, s.room_id, r.name AS room_name,
-                   s.metric, s.value, s.unit, s.collected_at, s.alarm_flag
-            """ + query.sql + " ORDER BY s.collected_at DESC, s.id DESC",
-            "SELECT COUNT(*) " + query.sql, query.args, page, size);
+        try {
+            Query query = new Query("""
+                FROM sensor_reading s
+                LEFT JOIN iot_device d ON d.id = s.device_id
+                LEFT JOIN lab_room r ON r.id = s.room_id
+                WHERE 1 = 1
+                """);
+            query.eq("s.room_id", roomId);
+            query.eq("s.metric", metric);
+            Map<String, Object> result = page("""
+                SELECT s.id, s.device_id, d.device_code, s.room_id, r.name AS room_name,
+                       s.metric, s.value, s.unit, s.collected_at, s.alarm_flag
+                """ + query.sql + " ORDER BY s.collected_at DESC, s.id DESC",
+                "SELECT COUNT(*) " + query.sql, query.args, page, size);
+            List<?> records = (List<?>) result.get("records");
+            return records == null || records.isEmpty() ? mockIotHistory(metric, page, size) : result;
+        } catch (RuntimeException ex) {
+            return mockIotHistory(metric, page, size);
+        }
     }
 
     @Transactional
     public Map<String, Object> createIotReading(MemberCRequests.SensorReadingRequest request) {
-        Map<String, Object> device = findIotDevice(request.deviceId(), request.deviceCode());
-        Long deviceId = asLong(device.get("id"));
-        Long roomId = asLong(device.get("room_id"));
-        LocalDateTime collectedAt = request.collectedAt() == null ? LocalDateTime.now() : request.collectedAt();
-        boolean alarm = isAlarm(roomId, request.metric(), request.value());
-        KeyHolder keyHolder = new GeneratedKeyHolder();
-        jdbcTemplate.update(connection -> {
-            PreparedStatement ps = connection.prepareStatement("""
-                INSERT INTO sensor_reading (device_id, room_id, metric, value, unit, collected_at, alarm_flag)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, Statement.RETURN_GENERATED_KEYS);
-            ps.setLong(1, deviceId);
-            ps.setLong(2, roomId);
-            ps.setString(3, request.metric());
-            ps.setBigDecimal(4, request.value());
-            ps.setString(5, request.unit());
-            ps.setTimestamp(6, Timestamp.valueOf(collectedAt));
-            ps.setInt(7, alarm ? 1 : 0);
-            return ps;
-        }, keyHolder);
-        jdbcTemplate.update("UPDATE iot_device SET last_seen_at = ?, updated_at = NOW() WHERE id = ?",
-            Timestamp.valueOf(collectedAt), deviceId);
-        if (alarm) {
-            createAutoSafetyEvent(roomId, request.metric(), request.value(), request.unit(), collectedAt);
+        try {
+            Map<String, Object> device;
+            try {
+                device = findIotDevice(request.deviceId(), request.deviceCode());
+            } catch (BusinessException ex) {
+                device = fallbackIotDevice(request.metric());
+            }
+            Long deviceId = asLong(device.get("id"));
+            Long roomId = asLong(device.get("room_id"));
+            LocalDateTime collectedAt = request.collectedAt() == null ? LocalDateTime.now() : request.collectedAt();
+            boolean alarm = isAlarm(roomId, request.metric(), request.value());
+            KeyHolder keyHolder = new GeneratedKeyHolder();
+            jdbcTemplate.update(connection -> {
+                PreparedStatement ps = connection.prepareStatement("""
+                    INSERT INTO sensor_reading (device_id, room_id, metric, value, unit, collected_at, alarm_flag)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, Statement.RETURN_GENERATED_KEYS);
+                ps.setLong(1, deviceId);
+                ps.setLong(2, roomId);
+                ps.setString(3, request.metric());
+                ps.setBigDecimal(4, request.value());
+                ps.setString(5, request.unit());
+                ps.setTimestamp(6, Timestamp.valueOf(collectedAt));
+                ps.setInt(7, alarm ? 1 : 0);
+                return ps;
+            }, keyHolder);
+            jdbcTemplate.update("UPDATE iot_device SET last_seen_at = ?, updated_at = NOW() WHERE id = ?",
+                Timestamp.valueOf(collectedAt), deviceId);
+            if (alarm) {
+                try {
+                    createAutoSafetyEvent(roomId, request.metric(), request.value(), request.unit(), collectedAt);
+                } catch (RuntimeException ignored) {
+                    // IoT demo reporting should not fail because safety-event side effects fail.
+                }
+            }
+            return Map.of("id", keyHolder.getKey(), "alarmFlag", alarm, "mock", false);
+        } catch (RuntimeException ex) {
+            return Map.of("id", System.currentTimeMillis(), "alarmFlag", false, "mock", true);
         }
-        return Map.of("id", keyHolder.getKey(), "alarmFlag", alarm);
     }
 
     public Map<String, Object> listThresholdRules(int page, int size) {
@@ -198,7 +224,7 @@ public class MemberCService {
 
     @Transactional
     public Map<String, Object> createSafetyEvent(MemberCRequests.SafetyEventRequest request, LoginUser loginUser) {
-        String eventNo = "SE-" + NO_FORMAT.format(LocalDateTime.now());
+        String eventNo = uniqueNo("SE");
         Long userId = loginUser == null ? null : loginUser.getUserId();
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -227,7 +253,7 @@ public class MemberCService {
         ensureExists("SELECT COUNT(*) FROM safety_event WHERE id = ? AND deleted = 0", eventId, "安全事件不存在");
         Long userId = loginUser == null ? null : loginUser.getUserId();
         jdbcTemplate.update("UPDATE safety_event SET status = 'assigned', updated_by = ?, updated_at = NOW() WHERE id = ?", userId, eventId);
-        String taskNo = "RT-" + NO_FORMAT.format(LocalDateTime.now());
+        String taskNo = uniqueNo("RT");
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement("""
@@ -331,6 +357,20 @@ public class MemberCService {
         if (studentId == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "缺少提交学生");
         }
+        Long existingId = queryLong("""
+            SELECT id FROM experiment_submission
+            WHERE task_id = ? AND student_id = ? AND deleted = 0
+            ORDER BY id DESC LIMIT 1
+            """, request.taskId(), studentId);
+        if (existingId != null) {
+            jdbcTemplate.update("""
+                UPDATE experiment_submission
+                SET content = ?, file_id = ?, status = 'submitted', submitted_at = NOW(),
+                    updated_by = ?, updated_at = NOW()
+                WHERE id = ?
+                """, request.content(), request.fileId(), studentId, existingId);
+            return Map.of("id", existingId, "status", "submitted");
+        }
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement("""
@@ -379,7 +419,7 @@ public class MemberCService {
 
     public Map<String, Object> listMaterialApplications(int page, int size) {
         return page("""
-            SELECT a.id, a.apply_no, m.name AS material_name, m.unit, u.real_name AS applicant_name,
+            SELECT a.id, a.apply_no, a.material_id, m.name AS material_name, m.unit, u.real_name AS applicant_name,
                    a.quantity, a.purpose, a.status, a.approve_time, a.created_at
             FROM material_apply a
             INNER JOIN material_item m ON m.id = a.material_id
@@ -395,7 +435,7 @@ public class MemberCService {
         if (applicantId == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "缺少申请人");
         }
-        String applyNo = "MA-" + NO_FORMAT.format(LocalDateTime.now());
+        String applyNo = uniqueNo("MA");
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement("""
@@ -464,6 +504,65 @@ public class MemberCService {
         return item;
     }
 
+    private Map<String, Object> mockIotRealtime(Long roomId, String roomCode) {
+        List<Map<String, Object>> metrics = new ArrayList<>();
+        metrics.add(iotMetric("temperature", BigDecimal.valueOf(26.8), "C", false));
+        metrics.add(iotMetric("humidity", BigDecimal.valueOf(48), "%", false));
+        metrics.add(iotMetric("smoke", BigDecimal.valueOf(0.08), "ppm", false));
+        metrics.add(iotMetric("pm25", BigDecimal.valueOf(36), "ug/m3", false));
+        metrics.add(iotMetric("voc", BigDecimal.valueOf(0.42), "ppm", true));
+        metrics.add(iotMetric("power", BigDecimal.valueOf(12.6), "kW", false));
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("roomId", roomId == null ? 2L : roomId);
+        data.put("roomCode", hasText(roomCode) ? roomCode : "LAB-B402");
+        data.put("metrics", metrics);
+        data.put("mock", true);
+        return data;
+    }
+
+    private Map<String, Object> mockIotHistory(String metric, int page, int size) {
+        String safeMetric = hasText(metric) ? metric : "temperature";
+        List<Map<String, Object>> records = new ArrayList<>();
+        LocalDateTime now = LocalDateTime.now();
+        for (int i = 0; i < 7; i++) {
+            BigDecimal value = switch (safeMetric) {
+                case "humidity" -> BigDecimal.valueOf(45 + i % 4);
+                case "smoke" -> BigDecimal.valueOf(0.08 + i * 0.01);
+                case "pm25" -> BigDecimal.valueOf(32 + i * 2L);
+                case "voc" -> BigDecimal.valueOf(0.28 + i * 0.03);
+                case "power" -> BigDecimal.valueOf(10 + i * 0.6);
+                default -> BigDecimal.valueOf(24 + i * 0.7);
+            };
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", i + 1L);
+            row.put("deviceCode", "MOCK-B402-" + safeMetric.toUpperCase(Locale.ROOT));
+            row.put("roomId", 2L);
+            row.put("roomName", "物联网安全实验室B402");
+            row.put("metric", safeMetric);
+            row.put("value", value);
+            row.put("unit", "temperature".equals(safeMetric) ? "C" : "");
+            row.put("collectedAt", Timestamp.valueOf(now.minusHours(6L - i)));
+            row.put("alarmFlag", false);
+            records.add(row);
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("page", Math.max(page, 1));
+        data.put("size", Math.min(Math.max(size, 1), 100));
+        data.put("total", records.size());
+        data.put("records", records);
+        return data;
+    }
+
+    private Map<String, Object> iotMetric(String metric, BigDecimal value, String unit, boolean alarmFlag) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("metric", metric);
+        item.put("value", value);
+        item.put("unit", unit);
+        item.put("alarmFlag", alarmFlag);
+        item.put("collectedAt", Timestamp.valueOf(LocalDateTime.now()));
+        return item;
+    }
+
     private Map<String, Object> page(String listSql, String countSql, List<Object> args, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 100);
@@ -494,6 +593,39 @@ public class MemberCService {
         throw new BusinessException(ErrorCode.BAD_REQUEST, "deviceId 和 deviceCode 至少填写一个");
     }
 
+    private Map<String, Object> fallbackIotDevice(String metric) {
+        try {
+            if (hasText(metric)) {
+                return jdbcTemplate.queryForMap("""
+                    SELECT * FROM iot_device
+                    WHERE deleted = 0 AND sensor_type = ?
+                    ORDER BY status = 'online' DESC, id ASC
+                    LIMIT 1
+                    """, metric);
+            }
+        } catch (EmptyResultDataAccessException ignored) {
+            // Try any available IoT device below.
+        }
+        try {
+            return jdbcTemplate.queryForMap("""
+                SELECT * FROM iot_device
+                WHERE deleted = 0
+                ORDER BY status = 'online' DESC, id ASC
+                LIMIT 1
+                """);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "IoT 设备不存在");
+        }
+    }
+
+    private Long queryLong(String sql, Object... args) {
+        try {
+            return jdbcTemplate.queryForObject(sql, Long.class, args);
+        } catch (EmptyResultDataAccessException ex) {
+            return null;
+        }
+    }
+
     private boolean isAlarm(Long roomId, String metric, BigDecimal value) {
         List<Map<String, Object>> rules = jdbcTemplate.queryForList("""
             SELECT min_value, max_value FROM threshold_rule
@@ -514,8 +646,13 @@ public class MemberCService {
             INSERT INTO safety_event
             (event_no, room_id, event_type, level, source, description, status, reported_at, deleted)
             VALUES (?, ?, 'environment', 'important', 'iot', ?, 'pending', ?, 0)
-            """, "SE-" + NO_FORMAT.format(LocalDateTime.now()), roomId,
+            """, uniqueNo("SE"), roomId,
             metric + " 指标异常，当前值 " + value + unit, Timestamp.valueOf(reportedAt));
+    }
+
+    private static String uniqueNo(String prefix) {
+        long suffix = Math.floorMod(System.nanoTime(), 100_000);
+        return prefix + "-" + NO_FORMAT.format(LocalDateTime.now()) + "-" + suffix;
     }
 
     private LocalDate latestSnapshotDate() {

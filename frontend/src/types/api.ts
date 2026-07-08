@@ -117,6 +117,17 @@ export interface ExperimentTask {
   status: string
 }
 
+export interface ExperimentSubmission {
+  id: number
+  taskTitle: string
+  studentName?: string
+  content?: string
+  score?: number
+  status: string
+  submittedAt: string
+  reviewComment?: string
+}
+
 export interface EfficiencyOverview {
   snapshotDate: string
   summary: Record<string, number>
@@ -127,4 +138,35 @@ export interface EfficiencyOverview {
     metricValue: number
     snapshotDate: string
   }>
+}
+
+export interface SensorReadingPayload {
+  deviceId?: number
+  deviceCode?: string
+  metric: string
+  value: number
+  unit: string
+  collectedAt?: string
+}
+
+export interface ExperimentSubmissionPayload {
+  taskId: number
+  studentId?: number
+  content?: string
+  fileId?: number
+}
+
+export interface SafetyEventPayload {
+  roomId?: number
+  eventType: string
+  level: string
+  source?: string
+  description: string
+}
+
+export interface MaterialApplicationPayload {
+  materialId: number
+  applicantId?: number
+  quantity: number
+  purpose: string
 }

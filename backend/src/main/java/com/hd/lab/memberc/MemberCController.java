@@ -39,22 +39,22 @@ public class MemberCController {
     }
 
     @GetMapping("/iot/devices")
-    public ApiResponse<Map<String, Object>> iotDevices(@RequestParam(defaultValue = "1") int page,
-                                                       @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> iotDevices(@RequestParam(name = "page", defaultValue = "1") int page,
+                                                       @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listIotDevices(page, size));
     }
 
     @GetMapping("/iot/history")
-    public ApiResponse<Map<String, Object>> iotHistory(@RequestParam(required = false) Long roomId,
-                                                       @RequestParam(required = false) String metric,
-                                                       @RequestParam(defaultValue = "1") int page,
-                                                       @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> iotHistory(@RequestParam(name = "roomId", required = false) Long roomId,
+                                                       @RequestParam(name = "metric", required = false) String metric,
+                                                       @RequestParam(name = "page", defaultValue = "1") int page,
+                                                       @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listIotHistory(roomId, metric, page, size));
     }
 
     @GetMapping("/iot/realtime")
-    public ApiResponse<Map<String, Object>> iotRealtime(@RequestParam(required = false) Long roomId,
-                                                       @RequestParam(required = false) String roomCode) {
+    public ApiResponse<Map<String, Object>> iotRealtime(@RequestParam(name = "roomId", required = false) Long roomId,
+                                                       @RequestParam(name = "roomCode", required = false) String roomCode) {
         return ApiResponse.success(service.iotRealtime(roomId, roomCode));
     }
 
@@ -64,8 +64,8 @@ public class MemberCController {
     }
 
     @GetMapping("/iot/threshold-rules")
-    public ApiResponse<Map<String, Object>> thresholdRules(@RequestParam(defaultValue = "1") int page,
-                                                          @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> thresholdRules(@RequestParam(name = "page", defaultValue = "1") int page,
+                                                          @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listThresholdRules(page, size));
     }
 
@@ -76,8 +76,8 @@ public class MemberCController {
     }
 
     @GetMapping("/safety/events")
-    public ApiResponse<Map<String, Object>> safetyEvents(@RequestParam(defaultValue = "1") int page,
-                                                        @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> safetyEvents(@RequestParam(name = "page", defaultValue = "1") int page,
+                                                        @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listSafetyEvents(page, size));
     }
 
@@ -88,15 +88,15 @@ public class MemberCController {
     }
 
     @PutMapping("/safety/events/{id}/assign")
-    public ApiResponse<Map<String, Object>> assignSafetyEvent(@PathVariable Long id,
+    public ApiResponse<Map<String, Object>> assignSafetyEvent(@PathVariable("id") Long id,
                                                              @Valid @RequestBody MemberCRequests.AssignSafetyEventRequest request,
                                                              @AuthenticationPrincipal LoginUser loginUser) {
         return ApiResponse.success(service.assignSafetyEvent(id, request, loginUser));
     }
 
     @GetMapping("/safety/rectification-tasks")
-    public ApiResponse<Map<String, Object>> rectificationTasks(@RequestParam(defaultValue = "1") int page,
-                                                              @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> rectificationTasks(@RequestParam(name = "page", defaultValue = "1") int page,
+                                                              @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listRectificationTasks(page, size));
     }
 
@@ -108,20 +108,20 @@ public class MemberCController {
     }
 
     @GetMapping("/courses")
-    public ApiResponse<Map<String, Object>> courses(@RequestParam(defaultValue = "1") int page,
-                                                   @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> courses(@RequestParam(name = "page", defaultValue = "1") int page,
+                                                   @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listCourses(page, size));
     }
 
     @GetMapping("/experiment-tasks")
-    public ApiResponse<Map<String, Object>> experimentTasks(@RequestParam(defaultValue = "1") int page,
-                                                           @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> experimentTasks(@RequestParam(name = "page", defaultValue = "1") int page,
+                                                           @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listExperimentTasks(page, size));
     }
 
     @GetMapping("/experiment-submissions")
-    public ApiResponse<Map<String, Object>> experimentSubmissions(@RequestParam(defaultValue = "1") int page,
-                                                                 @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> experimentSubmissions(@RequestParam(name = "page", defaultValue = "1") int page,
+                                                                 @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listExperimentSubmissions(page, size));
     }
 
@@ -133,20 +133,20 @@ public class MemberCController {
     }
 
     @GetMapping("/materials")
-    public ApiResponse<Map<String, Object>> materials(@RequestParam(defaultValue = "1") int page,
-                                                     @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> materials(@RequestParam(name = "page", defaultValue = "1") int page,
+                                                     @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listMaterials(page, size));
     }
 
     @GetMapping("/materials/alerts")
-    public ApiResponse<Map<String, Object>> materialAlerts(@RequestParam(defaultValue = "1") int page,
-                                                          @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> materialAlerts(@RequestParam(name = "page", defaultValue = "1") int page,
+                                                          @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listMaterialAlerts(page, size));
     }
 
     @GetMapping("/material-applications")
-    public ApiResponse<Map<String, Object>> materialApplications(@RequestParam(defaultValue = "1") int page,
-                                                                @RequestParam(defaultValue = "20") int size) {
+    public ApiResponse<Map<String, Object>> materialApplications(@RequestParam(name = "page", defaultValue = "1") int page,
+                                                                @RequestParam(name = "size", defaultValue = "20") int size) {
         return ApiResponse.success(service.listMaterialApplications(page, size));
     }
 
@@ -159,7 +159,7 @@ public class MemberCController {
 
     @GetMapping("/efficiency/overview")
     public ApiResponse<Map<String, Object>> efficiencyOverview(
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        @RequestParam(name = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return ApiResponse.success(service.efficiencyOverview(date));
     }
 

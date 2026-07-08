@@ -3,7 +3,7 @@ import * as Icons from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { businessApi } from '../api/modules'
+import { businessApi, memberCApi } from '../api/modules'
 import PermissionButton from '../components/PermissionButton.vue'
 import SearchPanel from '../components/SearchPanel.vue'
 import StatusTag from '../components/StatusTag.vue'
@@ -61,6 +61,20 @@ const equipmentForm = reactive({
   priority: 'normal',
 })
 
+const safetyForm = reactive({
+  roomId: 2,
+  eventType: 'environment',
+  level: 'important',
+  source: 'manual',
+  description: 'B402 温度异常，需要安全员复核。',
+})
+
+const materialForm = reactive({
+  materialId: 1,
+  quantity: 1,
+  purpose: '教学实验领用',
+})
+
 const statusOptions = computed(() => {
   if (moduleName.value === 'equipment') {
     return [
@@ -85,8 +99,18 @@ const statusOptions = computed(() => {
   ]
 })
 
-const createTitle = computed(() => (moduleName.value === 'equipment' ? '设备借用申请' : '场地预约申请'))
-const detailTitle = computed(() => (moduleName.value === 'equipment' ? '设备详情' : '实验室详情'))
+const createTitle = computed(() => {
+  if (moduleName.value === 'equipment') return '设备借用申请'
+  if (moduleName.value === 'rooms') return '场地预约申请'
+  if (moduleName.value === 'safety') return '新增安全事件'
+  return '耗材领用申请'
+})
+const detailTitle = computed(() => {
+  if (moduleName.value === 'equipment') return '设备详情'
+  if (moduleName.value === 'rooms') return '实验室详情'
+  if (moduleName.value === 'safety') return '安全事件详情'
+  return '耗材详情'
+})
 const approvalTitle = computed(() => (moduleName.value === 'equipment' ? '设备借用审批' : '场地预约审批'))
 
 const reservationMonthOptions = computed(() => getReservationMonthOptions())
@@ -132,21 +156,28 @@ function resetForms() {
   equipmentForm.status = 'available'
   equipmentForm.faultDesc = ''
   equipmentForm.priority = 'normal'
+  safetyForm.roomId = 2
+  safetyForm.eventType = 'environment'
+  safetyForm.level = 'important'
+  safetyForm.source = 'manual'
+  safetyForm.description = 'B402 温度异常，需要安全员复核。'
+  materialForm.materialId = Number(currentRow.value?.materialId ?? currentRow.value?.id ?? 1)
+  materialForm.quantity = 1
+  materialForm.purpose = '教学实验领用'
 }
 
 async function openDetail(row: BusinessRecord) {
-  if (!isManagedModule.value) return
   currentRow.value = row
-  detail.value = await businessApi.detail(managedModule.value, row.id)
+  if (isManagedModule.value) {
+    detail.value = await businessApi.detail(managedModule.value, row.id)
+  } else {
+    detail.value = row
+  }
   detailVisible.value = true
 }
 
 function openCreate() {
-  if (!isManagedModule.value) {
-    ElMessage.info('该模块暂未接入操作接口')
-    return
-  }
-  if (!currentRow.value) {
+  if (isManagedModule.value && !currentRow.value) {
     ElMessage.info(moduleName.value === 'equipment' ? '请先在列表中选择一台设备' : '请先在列表中选择一个实验室')
     return
   }
@@ -180,7 +211,7 @@ async function openApproval(row: BusinessRecord) {
 }
 
 async function submitCreate() {
-  if (!currentRow.value && moduleName.value !== 'rooms') {
+  if (isManagedModule.value && !currentRow.value) {
     return
   }
   actionLoading.value = true
@@ -214,6 +245,22 @@ async function submitCreate() {
         participantCount: reservationForm.participantCount,
       })
       ElMessage.success('场地预约申请已提交')
+    } else if (moduleName.value === 'safety') {
+      await memberCApi.createSafetyEvent({
+        roomId: safetyForm.roomId,
+        eventType: safetyForm.eventType,
+        level: safetyForm.level,
+        source: safetyForm.source,
+        description: safetyForm.description,
+      })
+      ElMessage.success('安全事件已创建')
+    } else if (moduleName.value === 'materials') {
+      await memberCApi.createMaterialApplication({
+        materialId: materialForm.materialId,
+        quantity: materialForm.quantity,
+        purpose: materialForm.purpose,
+      })
+      ElMessage.success('耗材申请已提交')
     }
     createVisible.value = false
     await load()
@@ -291,7 +338,7 @@ load()
         <p>支持查询、状态查看、业务申请与审批处理。</p>
       </div>
       <PermissionButton type="primary" @click="openCreate">
-        {{ moduleName === 'equipment' ? '借用申请' : moduleName === 'rooms' ? '预约申请' : '新增' }}
+        {{ moduleName === 'equipment' ? '借用申请' : moduleName === 'rooms' ? '预约申请' : moduleName === 'safety' ? '新增事件' : '领用申请' }}
       </PermissionButton>
     </div>
 
@@ -321,13 +368,36 @@ load()
           <template #default="{ row }">
             <div class="business-actions">
               <el-button plain size="small" type="primary" :icon="Icons.View" @click="openDetail(row)">查看</el-button>
-              <el-button plain size="small" type="success" :icon="Icons.Plus" @click="openCreateForRow(row)">
-                {{ moduleName === 'equipment' ? '借用' : '预约' }}
+              <el-button
+                v-if="moduleName !== 'safety'"
+                plain
+                size="small"
+                type="success"
+                :icon="Icons.Plus"
+                @click="openCreateForRow(row)"
+              >
+                {{ moduleName === 'equipment' ? '借用' : moduleName === 'rooms' ? '预约' : '领用' }}
               </el-button>
-              <el-button plain size="small" type="primary" :icon="Icons.EditPen" @click="openEquipmentAction(row)">
+              <el-button
+                v-if="moduleName === 'equipment'"
+                plain
+                size="small"
+                type="primary"
+                :icon="Icons.EditPen"
+                @click="openEquipmentAction(row)"
+              >
                 {{ moduleName === 'equipment' ? '状态/维修' : '编辑' }}
               </el-button>
-              <el-button plain size="small" type="warning" :icon="Icons.Finished" @click="openApproval(row)">审批</el-button>
+              <el-button
+                v-if="isManagedModule"
+                plain
+                size="small"
+                type="warning"
+                :icon="Icons.Finished"
+                @click="openApproval(row)"
+              >
+                审批
+              </el-button>
             </div>
           </template>
         </el-table-column>
@@ -346,7 +416,10 @@ load()
     <el-dialog v-model="createVisible" :title="createTitle" width="520px">
       <el-form label-width="90px">
         <el-form-item label="对象">
-          <el-input :model-value="currentRow ? `${currentRow.code} / ${currentRow.name}` : '请先选择列表记录'" disabled />
+          <el-input
+            :model-value="currentRow ? `${currentRow.code} / ${currentRow.name}` : isManagedModule ? '请先选择列表记录' : '直接新增'"
+            disabled
+          />
         </el-form-item>
         <template v-if="moduleName === 'equipment'">
           <el-form-item label="开始时间">
@@ -359,7 +432,7 @@ load()
             <el-input v-model="borrowForm.purpose" type="textarea" />
           </el-form-item>
         </template>
-        <template v-else>
+        <template v-else-if="moduleName === 'rooms'">
           <el-form-item label="开始时间">
             <template #label>预约日期</template>
             <div class="reservation-date-grid">
@@ -401,6 +474,39 @@ load()
           </el-form-item>
           <el-form-item label="用途">
             <el-input v-model="reservationForm.purpose" type="textarea" />
+          </el-form-item>
+        </template>
+        <template v-else-if="moduleName === 'safety'">
+          <el-form-item label="实验室ID">
+            <el-input-number v-model="safetyForm.roomId" :min="1" />
+          </el-form-item>
+          <el-form-item label="事件类型">
+            <el-select v-model="safetyForm.eventType" style="width: 100%">
+              <el-option label="环境异常" value="environment" />
+              <el-option label="设备异常" value="equipment" />
+              <el-option label="操作风险" value="operation" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="等级">
+            <el-select v-model="safetyForm.level" style="width: 100%">
+              <el-option label="普通" value="normal" />
+              <el-option label="重要" value="important" />
+              <el-option label="紧急" value="critical" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="描述">
+            <el-input v-model="safetyForm.description" type="textarea" :rows="4" />
+          </el-form-item>
+        </template>
+        <template v-else>
+          <el-form-item label="耗材ID">
+            <el-input-number v-model="materialForm.materialId" :min="1" />
+          </el-form-item>
+          <el-form-item label="数量">
+            <el-input-number v-model="materialForm.quantity" :min="0.01" :step="1" />
+          </el-form-item>
+          <el-form-item label="用途">
+            <el-input v-model="materialForm.purpose" type="textarea" :rows="4" />
           </el-form-item>
         </template>
       </el-form>

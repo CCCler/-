@@ -11,6 +11,7 @@ describe('IotView', () => {
         },
         stubs: {
           TrendChart: true,
+          ElButton: true,
           ElOption: true,
           ElSelect: true,
         },

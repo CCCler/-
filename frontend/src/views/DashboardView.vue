@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElMessage } from 'element-plus'
 import { onMounted, ref } from 'vue'
 import { dashboardApi } from '../api/modules'
 import MetricCard from '../components/MetricCard.vue'
@@ -23,6 +24,27 @@ onMounted(async () => {
   metrics.value = await dashboardApi.metrics()
   trend.value = await dashboardApi.trend()
 })
+
+function exportBrief() {
+  const lines = [
+    '智慧实验室运行简报',
+    '日期：2026-07-07',
+    '',
+    '核心指标：',
+    ...metrics.value.map((item) => `${item.label}：${item.value}（${item.delta}）`),
+    '',
+    '待办流转：',
+    ...pendingItems.map(([time, text]) => `${time} ${text}`),
+  ]
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'lab-brief-2026-07-07.txt'
+  link.click()
+  URL.revokeObjectURL(url)
+  ElMessage.success('运行简报已生成')
+}
 </script>
 
 <template>
@@ -32,7 +54,7 @@ onMounted(async () => {
         <h1>运行工作台</h1>
         <p>面向实验中心的设备、场地、安全、耗材与环境态势总览</p>
       </div>
-      <el-button type="primary">生成运行简报</el-button>
+      <el-button type="primary" @click="exportBrief">生成运行简报</el-button>
     </div>
 
     <section class="dashboard-hero">

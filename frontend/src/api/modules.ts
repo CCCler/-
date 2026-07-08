@@ -5,14 +5,19 @@ import type {
   BusinessRecord,
   CurrentUser,
   EfficiencyOverview,
+  ExperimentSubmission,
   ExperimentTask,
+  ExperimentSubmissionPayload,
   IotRealtime,
   LoginRequest,
   LoginResult,
   MaintenancePayload,
+  MaterialApplicationPayload,
   Metric,
   PageResult,
   ReservationPayload,
+  SafetyEventPayload,
+  SensorReadingPayload,
   TrendPoint,
 } from '../types/api'
 import { http, isMockMode, makeMockResponse, mockDelay, unwrapApiResponse } from './client'
@@ -63,8 +68,11 @@ function normalizeBusinessRecord(module: keyof typeof records, item: Record<stri
       code: fallbackCode,
       name: fallbackName,
       status: item.status,
-      owner: item.category ?? '实验中心',
+      owner: item.applicantName ?? item.category ?? '实验中心',
       updatedAt: item.updatedAt ?? item.createdAt ?? '',
+      materialId: item.materialId,
+      purpose: item.purpose,
+      quantity: item.quantity,
     }
   }
 
@@ -106,6 +114,17 @@ const mockExperimentTasks: ExperimentTask[] = [
     roomName: '物联网安全实验室B402',
     deadline: '2026-07-12 18:00',
     status: '进行中',
+  },
+]
+
+const mockExperimentSubmissions: ExperimentSubmission[] = [
+  {
+    id: 1,
+    taskTitle: '物联网传感器采集实验',
+    studentName: '学生张三',
+    content: '已完成传感器数据采集、清洗和趋势分析。',
+    status: 'submitted',
+    submittedAt: '2026-07-08 16:20',
   },
 ]
 
@@ -175,7 +194,7 @@ export const businessApi = {
         equipment: '/equipment',
         rooms: '/rooms',
         safety: '/safety/events',
-        materials: '/materials',
+        materials: '/material-applications',
       }
       const response = await http.get(endpoints[module], { params })
       return normalizeBusinessPage(module, unwrapApiResponse(response.data))
@@ -240,6 +259,14 @@ export const memberCApi = {
 
     return mockDelay(unwrapApiResponse(makeMockResponse(trend)))
   },
+  async createIotReading(payload: SensorReadingPayload): Promise<Record<string, unknown>> {
+    if (!isMockMode('iot')) {
+      const response = await http.post('/iot/readings', payload)
+      return unwrapApiResponse(response.data)
+    }
+
+    return mockDelay(unwrapApiResponse(makeMockResponse({ id: Date.now(), alarmFlag: false })))
+  },
   async experimentTasks(): Promise<PageResult<ExperimentTask>> {
     if (!isMockMode('teaching')) {
       const response = await http.get('/experiment-tasks')
@@ -247,6 +274,48 @@ export const memberCApi = {
     }
 
     return mockDelay(unwrapApiResponse(makeMockResponse(page(mockExperimentTasks))))
+  },
+  async experimentSubmissions(): Promise<PageResult<ExperimentSubmission>> {
+    if (!isMockMode('teaching')) {
+      const response = await http.get('/experiment-submissions')
+      return unwrapApiResponse(response.data)
+    }
+
+    return mockDelay(unwrapApiResponse(makeMockResponse(page(mockExperimentSubmissions))))
+  },
+  async submitExperiment(payload: ExperimentSubmissionPayload): Promise<Record<string, unknown>> {
+    if (!isMockMode('teaching')) {
+      const response = await http.post('/experiment-submissions', payload)
+      return unwrapApiResponse(response.data)
+    }
+
+    const task = mockExperimentTasks.find((item) => item.id === payload.taskId)
+    const submission: ExperimentSubmission = {
+      id: Date.now(),
+      taskTitle: task?.title ?? '实验任务',
+      studentName: '演示学生',
+      content: payload.content,
+      status: 'submitted',
+      submittedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
+    }
+    mockExperimentSubmissions.unshift(submission)
+    return mockDelay(unwrapApiResponse(makeMockResponse({ id: submission.id, status: submission.status })))
+  },
+  async createSafetyEvent(payload: SafetyEventPayload): Promise<Record<string, unknown>> {
+    if (!isMockMode('safety')) {
+      const response = await http.post('/safety/events', payload)
+      return unwrapApiResponse(response.data)
+    }
+
+    return mockDelay(unwrapApiResponse(makeMockResponse({ id: Date.now(), eventNo: `SE-${Date.now()}` })))
+  },
+  async createMaterialApplication(payload: MaterialApplicationPayload): Promise<Record<string, unknown>> {
+    if (!isMockMode('materials')) {
+      const response = await http.post('/material-applications', payload)
+      return unwrapApiResponse(response.data)
+    }
+
+    return mockDelay(unwrapApiResponse(makeMockResponse({ id: Date.now(), applyNo: `MA-${Date.now()}` })))
   },
   async efficiencyOverview(): Promise<EfficiencyOverview> {
     if (!isMockMode('efficiency')) {

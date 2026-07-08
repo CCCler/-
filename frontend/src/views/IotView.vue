@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { memberCApi } from '../api/modules'
 import TrendChart from '../components/TrendChart.vue'
@@ -8,6 +9,7 @@ const roomCode = ref('LAB-B402')
 const realtime = ref<IotRealtime>({ metrics: [] })
 const history = ref<TrendPoint[]>([])
 const loading = ref(false)
+const submitLoading = ref(false)
 const metricLabels: Record<string, string> = {
   temperature: '温度',
   humidity: '湿度',
@@ -26,8 +28,29 @@ async function load() {
     const [realtimeResult, historyResult] = await Promise.all([memberCApi.iotRealtime(roomCode.value), memberCApi.iotHistory('temperature')])
     realtime.value = realtimeResult
     history.value = historyResult
+    ElMessage.success('环境数据已刷新')
   } finally {
     loading.value = false
+  }
+}
+
+async function simulateReading() {
+  submitLoading.value = true
+  try {
+    const value = Number((24 + Math.random() * 8).toFixed(1))
+    const result = await memberCApi.createIotReading({
+      deviceCode: 'IOT-B402-TEMP-01',
+      metric: 'temperature',
+      value,
+      unit: 'C',
+    })
+    await load()
+    ElMessage.success(result.alarmFlag ? '已上报异常读数，并触发安全事件' : `已上报温度读数 ${value}°C`)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '上报失败'
+    ElMessage.error(message)
+  } finally {
+    submitLoading.value = false
   }
 }
 
@@ -41,9 +64,13 @@ onMounted(load)
         <h1>实时环境看板</h1>
         <p>温湿度、烟雾、PM2.5、VOC 与用电趋势监测。</p>
       </div>
-      <el-select v-model="roomCode" style="width: 180px" @change="load">
-        <el-option label="物联网安全实验室B402" value="LAB-B402" />
-      </el-select>
+      <div style="display: flex; gap: 8px">
+        <el-select v-model="roomCode" style="width: 180px" @change="load">
+          <el-option label="物联网安全实验室B402" value="LAB-B402" />
+        </el-select>
+        <el-button :loading="loading" @click="load">刷新</el-button>
+        <el-button type="primary" :loading="submitLoading" @click="simulateReading">模拟上报</el-button>
+      </div>
     </div>
 
     <section v-loading="loading" class="lab-monitor-panel">
