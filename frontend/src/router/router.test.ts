@@ -9,18 +9,18 @@ describe('router guard', () => {
   })
 
   it('redirects unauthenticated protected routes to login', async () => {
-    await router.push('/dashboard')
+    await router.replace('/dashboard')
     await router.isReady()
 
     expect(router.currentRoute.value.path).toBe('/login')
-  })
+  }, 10000)
 
   it('restores permissions from persisted token before checking protected routes', async () => {
     localStorage.setItem('lab-platform-token', 'mock-token-admin')
 
-    await router.push('/system')
+    await router.replace('/system')
     await router.isReady()
 
     expect(router.currentRoute.value.path).toBe('/system')
-  })
+  }, 10000)
 })

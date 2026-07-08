@@ -6,6 +6,9 @@ describe('IotView', () => {
   it('renders realtime monitoring metrics', () => {
     const wrapper = mount(IotView, {
       global: {
+        directives: {
+          loading: {},
+        },
         stubs: {
           TrendChart: true,
           ElOption: true,

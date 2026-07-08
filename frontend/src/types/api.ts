@@ -4,7 +4,7 @@ export interface ApiResponse<T> {
   code: number
   message: string
   data: T
-  traceId: string
+  traceId?: string
 }
 
 export interface PageResult<T> {
@@ -24,6 +24,9 @@ export interface LoginResult {
   user: CurrentUser
   permissions: string[]
   menus: MenuItem[]
+  tokenType?: string
+  expiresIn?: number
+  roles?: string[]
 }
 
 export interface CurrentUser {
@@ -88,4 +91,40 @@ export interface Metric {
 export interface TrendPoint {
   label: string
   value: number
+}
+
+export interface IotMetric {
+  metric: string
+  value: string | number
+  unit: string
+  alarmFlag?: boolean | number
+  collectedAt?: string
+}
+
+export interface IotRealtime {
+  roomId?: number
+  roomCode?: string
+  metrics: IotMetric[]
+}
+
+export interface ExperimentTask {
+  id: number
+  taskNo: string
+  courseName: string
+  title: string
+  roomName?: string
+  deadline: string
+  status: string
+}
+
+export interface EfficiencyOverview {
+  snapshotDate: string
+  summary: Record<string, number>
+  metrics: Array<{
+    metricCode: string
+    name: string
+    period: string
+    metricValue: number
+    snapshotDate: string
+  }>
 }

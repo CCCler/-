@@ -444,6 +444,9 @@ equipment
 rooms
 safety
 materials
+iot
+teaching
+efficiency
 ```
 
 ### 7.4 当前真实接口映射
@@ -457,3 +460,8 @@ materials
 | `rooms` | `businessApi.list('rooms')` | `GET /api/rooms` |
 | `safety` | `businessApi.list('safety')` | `GET /api/safety/events` |
 | `materials` | `businessApi.list('materials')` | `GET /api/materials` |
+| `iot` | `memberCApi.iotRealtime` | `GET /api/iot/realtime` |
+| `iot` | `memberCApi.iotHistory` | `GET /api/iot/history` |
+| `teaching` | `memberCApi.experimentTasks` | `GET /api/experiment-tasks` |
+| `efficiency` | `memberCApi.efficiencyOverview` | `GET /api/efficiency/overview` |
+| `efficiency` | `memberCApi.efficiencyTrend` | `GET /api/efficiency/equipment`、`GET /api/efficiency/rooms` |

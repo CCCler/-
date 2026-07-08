@@ -1,17 +1,28 @@
 <script setup lang="ts">
-import { reactive } from 'vue'
+import { ElMessage } from 'element-plus'
+import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
-const form = reactive({ username: 'admin', password: 'demo', captcha: '2026' })
+const form = reactive({ username: 'admin', password: '', captcha: '2026' })
+const loading = ref(false)
 
 async function submit() {
-  await auth.login({ username: form.username, password: form.password })
-  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
-  await router.push(redirect)
+  if (loading.value) return
+  loading.value = true
+  try {
+    await auth.login({ username: form.username, password: form.password })
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
+    await router.push(redirect)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '登录失败，请检查账号密码和后端服务'
+    ElMessage.error(message || '登录失败，请检查账号密码和后端服务')
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
@@ -37,7 +48,7 @@ async function submit() {
           <el-form-item label="验证码">
             <el-input v-model="form.captcha" placeholder="验证码" />
           </el-form-item>
-          <el-button class="lab-login__submit" type="primary" native-type="submit" @click="submit">登录</el-button>
+          <el-button class="lab-login__submit" type="primary" native-type="submit" :loading="loading">登录</el-button>
         </el-form>
       </el-card>
     </section>

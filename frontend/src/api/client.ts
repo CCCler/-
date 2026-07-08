@@ -17,8 +17,10 @@ export const http = axios.create({
   timeout: 10000,
 })
 
+const TOKEN_KEY = 'lab-platform-token'
+
 http.interceptors.request.use((config) => {
-  const token = localStorage.getItem('lab-platform-token')
+  const token = localStorage.getItem(TOKEN_KEY)
   if (token && !token.startsWith('mock-token-')) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -53,7 +55,7 @@ export function makeMockResponse<T>(data: T): ApiResponse<T> {
 
 export function unwrapApiResponse<T>(response: ApiResponse<T>): T {
   if (response.code !== 0) {
-    throw new ApiBusinessError(response.message, response.code, response.traceId)
+    throw new ApiBusinessError(response.message, response.code, response.traceId ?? '')
   }
 
   return response.data

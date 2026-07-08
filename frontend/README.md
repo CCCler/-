@@ -26,7 +26,7 @@ Switch only completed modules to the real backend:
 
 ```env
 VITE_USE_MOCK=true
-VITE_REAL_API_MODULES=auth,equipment
+VITE_REAL_API_MODULES=auth,dashboard,safety,materials,iot,teaching,efficiency
 ```
 
 Switch every implemented API wrapper to the real backend:
@@ -43,5 +43,8 @@ Available module names:
 - `rooms`
 - `safety`
 - `materials`
+- `iot`
+- `teaching`
+- `efficiency`
 
 After changing `.env.local`, restart the Vite dev server.

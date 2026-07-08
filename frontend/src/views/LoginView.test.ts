@@ -42,7 +42,8 @@ describe('LoginView', () => {
       },
     })
 
-    await wrapper.get('button.lab-login__submit').trigger('click')
+    await wrapper.find('input[placeholder="密码"]').setValue('demo')
+    await wrapper.get('form').trigger('submit')
     await vi.runAllTimersAsync()
 
     expect(localStorage.getItem('lab-platform-token')).toBe('mock-token-admin')
