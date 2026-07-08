@@ -26,7 +26,7 @@ Switch only completed modules to the real backend:
 
 ```env
 VITE_USE_MOCK=true
-VITE_REAL_API_MODULES=auth,dashboard,safety,materials,iot,teaching,efficiency
+VITE_REAL_API_MODULES=auth,dashboard,equipment,rooms,safety,materials,iot,teaching,efficiency
 ```
 
 Test member A system-management APIs:
