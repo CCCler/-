@@ -18,10 +18,12 @@ describe('LoginView', () => {
     setActivePinia(createPinia())
     localStorage.clear()
     routerMocks.push.mockClear()
+    vi.stubEnv('VITE_USE_MOCK', 'true')
+    vi.stubEnv('VITE_REAL_API_MODULES', '')
     vi.useRealTimers()
   })
 
-  it('renders username and password fields', () => {
+  it('renders empty username and password fields without captcha', () => {
     const wrapper = mount(LoginView, {
       global: {
         plugins: [ElementPlus],
@@ -29,12 +31,18 @@ describe('LoginView', () => {
       },
     })
 
+    const username = wrapper.find('input[placeholder="用户名"]')
+    const password = wrapper.find('input[placeholder="密码"]')
+
     expect(wrapper.text()).toContain('智慧实验室运行及管理平台')
-    expect(wrapper.find('input[placeholder="用户名"]').exists()).toBe(true)
-    expect(wrapper.find('input[placeholder="密码"]').exists()).toBe(true)
+    expect(username.exists()).toBe(true)
+    expect(password.exists()).toBe(true)
+    expect((username.element as HTMLInputElement).value).toBe('')
+    expect((password.element as HTMLInputElement).value).toBe('')
+    expect(wrapper.text()).not.toContain('验证码')
   })
 
-  it('logs in and redirects when the login button is clicked', async () => {
+  it('logs in and redirects when the login form is submitted', async () => {
     vi.useFakeTimers()
     const wrapper = mount(LoginView, {
       global: {
@@ -42,6 +50,7 @@ describe('LoginView', () => {
       },
     })
 
+    await wrapper.find('input[placeholder="用户名"]').setValue('admin')
     await wrapper.find('input[placeholder="密码"]').setValue('demo')
     await wrapper.get('form').trigger('submit')
     await vi.runAllTimersAsync()

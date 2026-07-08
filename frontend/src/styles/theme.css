@@ -50,57 +50,255 @@ select {
 }
 
 .lab-login {
+  position: relative;
+  overflow: hidden;
   min-height: 100vh;
   display: grid;
-  grid-template-columns: minmax(360px, 520px) 1fr;
+  grid-template-columns: minmax(340px, 0.86fr) minmax(420px, 1.14fr);
   background:
-    linear-gradient(135deg, rgba(38, 124, 104, 0.14), transparent 42%),
-    var(--lab-bg);
+    radial-gradient(ellipse at top left, rgba(38, 124, 104, 0.16), transparent 34%),
+    linear-gradient(135deg, #eef4f2 0%, #f8fbfa 48%, #edf3f4 100%);
+}
+
+.lab-login::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(20, 61, 52, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(20, 61, 52, 0.045) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 84%, transparent);
+  animation: login-grid-drift 18s linear infinite;
+  pointer-events: none;
+}
+
+.lab-login__motion {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lab-login__line {
+  position: absolute;
+  width: 42vw;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(38, 124, 104, 0.28), transparent);
+  transform: rotate(-18deg);
+  animation: login-line-sweep 8s ease-in-out infinite;
+}
+
+.lab-login__line--one {
+  top: 18%;
+  left: 8%;
+}
+
+.lab-login__line--two {
+  top: 52%;
+  right: 5%;
+  animation-delay: 1.4s;
+}
+
+.lab-login__line--three {
+  bottom: 18%;
+  left: 28%;
+  animation-delay: 2.8s;
 }
 
 .lab-login__brand {
-  background: var(--lab-green-ink);
-  color: #fff;
-  padding: 56px;
+  position: relative;
+  z-index: 1;
+  color: var(--lab-green-ink);
+  padding: 64px 48px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  animation: login-enter-left 0.72s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lab-login__brand-main {
+  max-width: 420px;
+}
+
+.lab-login__mark {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 30px;
+  border: 1px solid rgba(38, 124, 104, 0.28);
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.68);
+  box-shadow: 0 18px 42px rgba(20, 44, 40, 0.1);
+  color: var(--lab-green);
+  font-weight: 900;
 }
 
 .lab-login__eyebrow {
-  margin: 0 0 18px;
-  color: #d7a24b;
-  font-size: 13px;
+  margin: 0 0 16px;
+  color: var(--lab-amber);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
 }
 
 .lab-login__brand h1 {
   margin: 0;
-  max-width: 9em;
-  font-size: 42px;
-  line-height: 1.18;
+  max-width: 8.5em;
+  font-size: clamp(36px, 5vw, 62px);
+  line-height: 1.06;
   letter-spacing: 0;
 }
 
-.lab-login__brand p:last-child {
-  margin: 48px 0 0;
-  color: #dce8e2;
-  line-height: 1.8;
+.lab-login__brand-copy {
+  max-width: 390px;
+  margin: 52px 0 0;
+  color: var(--lab-muted);
+  line-height: 1.85;
+  font-weight: 600;
 }
 
 .lab-login__panel {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   padding: 48px;
 }
 
 .lab-login__card {
-  width: min(420px, 100%);
-  border: 1px solid var(--lab-line);
-  border-radius: 8px;
+  width: min(430px, 100%);
+  border: 1px solid rgba(198, 210, 207, 0.82);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 26px 70px rgba(20, 44, 40, 0.13);
+  backdrop-filter: blur(22px);
+  animation: login-card-rise 0.82s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lab-login__card .el-card__header {
+  padding: 28px 30px 18px;
+  border-bottom: 0;
+}
+
+.lab-login__card .el-card__body {
+  padding: 4px 30px 30px;
+}
+
+.lab-login__card-head p {
+  margin: 0 0 6px;
+  color: var(--lab-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lab-login__card-head strong {
+  display: block;
+  color: var(--lab-ink);
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.lab-login__card .el-form-item {
+  animation: login-field-rise 0.58s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lab-login__card .el-form-item:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.lab-login__card .el-input__wrapper {
+  min-height: 46px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--lab-line) inset;
+  transition:
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+.lab-login__card .el-input__wrapper:hover,
+.lab-login__card .el-input__wrapper.is-focus {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 1px rgba(38, 124, 104, 0.52) inset,
+    0 10px 26px rgba(38, 124, 104, 0.1);
 }
 
 .lab-login__submit {
   width: 100%;
+  min-height: 46px;
+  margin-top: 6px;
+  border-radius: 10px;
+  font-weight: 800;
+  box-shadow: 0 16px 28px rgba(38, 124, 104, 0.22);
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.lab-login__submit:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 20px 34px rgba(38, 124, 104, 0.28);
+}
+
+@keyframes login-grid-drift {
+  from {
+    background-position: 0 0;
+  }
+
+  to {
+    background-position: 46px 46px;
+  }
+}
+
+@keyframes login-line-sweep {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: translateX(-24px) rotate(-18deg);
+  }
+
+  50% {
+    opacity: 0.76;
+    transform: translateX(34px) rotate(-18deg);
+  }
+}
+
+@keyframes login-enter-left {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes login-card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes login-field-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .lab-shell {

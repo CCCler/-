@@ -29,6 +29,20 @@ VITE_USE_MOCK=true
 VITE_REAL_API_MODULES=auth,dashboard,safety,materials,iot,teaching,efficiency
 ```
 
+Test member A system-management APIs:
+
+```env
+VITE_USE_MOCK=true
+VITE_REAL_API_MODULES=auth,system
+```
+
+Test member C display and extension APIs:
+
+```env
+VITE_USE_MOCK=true
+VITE_REAL_API_MODULES=auth,dashboard,safety,materials,iot,teaching,efficiency
+```
+
 Switch every implemented API wrapper to the real backend:
 
 ```env
@@ -43,6 +57,7 @@ Available module names:
 - `rooms`
 - `safety`
 - `materials`
+- `system`
 - `iot`
 - `teaching`
 - `efficiency`

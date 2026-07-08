@@ -444,6 +444,7 @@ equipment
 rooms
 safety
 materials
+system
 iot
 teaching
 efficiency
@@ -460,8 +461,15 @@ efficiency
 | `rooms` | `businessApi.list('rooms')` | `GET /api/rooms` |
 | `safety` | `businessApi.list('safety')` | `GET /api/safety/events` |
 | `materials` | `businessApi.list('materials')` | `GET /api/materials` |
+| `system` | `systemApi.users` | `GET /api/users` |
+| `system` | `systemApi.roles` | `GET /api/roles` |
+| `system` | `systemApi.permissions` | `GET /api/permissions` |
+| `system` | `systemApi.apiLogs` | `GET /api/api-logs` |
+| `system` | `systemApi.health` | `GET /api/system/health` |
+| `iot` | `iotApi.devices` | `GET /api/iot/devices` |
 | `iot` | `memberCApi.iotRealtime` | `GET /api/iot/realtime` |
 | `iot` | `memberCApi.iotHistory` | `GET /api/iot/history` |
 | `teaching` | `memberCApi.experimentTasks` | `GET /api/experiment-tasks` |
+| `teaching` | `memberCApi.submitExperiment` | `POST /api/experiment-submissions` |
 | `efficiency` | `memberCApi.efficiencyOverview` | `GET /api/efficiency/overview` |
 | `efficiency` | `memberCApi.efficiencyTrend` | `GET /api/efficiency/equipment`、`GET /api/efficiency/rooms` |
