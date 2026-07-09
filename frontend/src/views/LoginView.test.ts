@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import LoginView from './LoginView.vue'
 
 const routerMocks = vi.hoisted(() => ({
@@ -56,6 +57,33 @@ describe('LoginView', () => {
     expect(wrapper.find('[data-test="login-character-stage"]').exists()).toBe(true)
   })
 
+  it('passes username and password focus states to the character stage', async () => {
+    const wrapper = mount(LoginView, {
+      global: {
+        plugins: [ElementPlus],
+      },
+    })
+    const stage = wrapper.get('[data-test="login-character-stage"]')
+    const username = wrapper.find('input[placeholder="用户名"]')
+    const password = wrapper.find('input[placeholder="密码"]')
+
+    await username.trigger('focusin')
+    await nextTick()
+
+    expect(stage.classes()).toContain('is-username-focus')
+
+    await username.trigger('focusout')
+    await password.trigger('focusin')
+    await nextTick()
+
+    expect(stage.classes()).toContain('is-password-focus')
+
+    await password.trigger('focusout')
+    await nextTick()
+
+    expect(stage.classes()).not.toContain('is-password-focus')
+  })
+
   it('logs in and redirects when the login form is submitted', async () => {
     vi.useFakeTimers()
     const wrapper = mount(LoginView, {
@@ -67,10 +95,34 @@ describe('LoginView', () => {
     await wrapper.find('input[placeholder="用户名"]').setValue('admin')
     await wrapper.find('input[placeholder="密码"]').setValue('demo')
     await wrapper.get('form').trigger('submit')
-    await vi.advanceTimersByTimeAsync(80)
+    await vi.advanceTimersByTimeAsync(320)
 
     expect(localStorage.getItem('lab-platform-token')).toBe('jwt-token')
     expect(routerMocks.push).toHaveBeenCalledWith('/dashboard')
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
+
+  it('shows an error mood when login fails', async () => {
+    vi.useFakeTimers()
+    apiMocks.login.mockRejectedValueOnce(new Error('密码错误'))
+    const wrapper = mount(LoginView, {
+      global: {
+        plugins: [ElementPlus],
+      },
+    })
+
+    await wrapper.find('input[placeholder="用户名"]').setValue('admin')
+    await wrapper.find('input[placeholder="密码"]').setValue('bad-password')
+    await wrapper.get('form').trigger('submit')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(wrapper.get('[data-test="login-character-stage"]').classes()).toContain('is-login-error')
+
+    await vi.advanceTimersByTimeAsync(900)
+
+    expect(wrapper.get('[data-test="login-character-stage"]').classes()).not.toContain('is-login-error')
+
     wrapper.unmount()
     vi.useRealTimers()
   })

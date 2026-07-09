@@ -1,6 +1,19 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 
+const props = withDefaults(
+  defineProps<{
+    focusTarget?: 'username' | 'password' | null
+    isPeekingPassword?: boolean
+    loginMood?: 'idle' | 'success' | 'error'
+  }>(),
+  {
+    focusTarget: null,
+    isPeekingPassword: false,
+    loginMood: 'idle',
+  },
+)
+
 const stageRef = ref<HTMLElement | null>(null)
 const isPurpleBlinking = ref(false)
 const isBlackBlinking = ref(false)
@@ -102,35 +115,75 @@ onBeforeUnmount(() => {
   <div
     ref="stageRef"
     class="login-character-stage"
+    :class="{
+      'is-username-focus': props.focusTarget === 'username',
+      'is-password-focus': props.focusTarget === 'password',
+      'is-peeking-password': props.isPeekingPassword,
+      'is-login-success': props.loginMood === 'success',
+      'is-login-error': props.loginMood === 'error',
+    }"
     data-test="login-character-stage"
     aria-hidden="true"
   >
     <div class="login-character-stage__halo" />
-    <div class="login-character login-character--purple" :class="{ 'is-blinking': isPurpleBlinking }">
+    <div
+      class="login-character login-character--purple"
+      :class="{
+        'is-blinking': isPurpleBlinking,
+        'is-shielding': props.isPeekingPassword,
+        'is-celebrating': props.loginMood === 'success',
+        'is-worried': props.loginMood === 'error',
+      }"
+    >
       <div class="login-character__float">
         <div class="login-character__eyes">
           <span class="login-character__eye"><span class="login-character__pupil" /></span>
           <span class="login-character__eye"><span class="login-character__pupil" /></span>
         </div>
+        <span class="login-character__mouth" />
       </div>
     </div>
-    <div class="login-character login-character--black" :class="{ 'is-blinking': isBlackBlinking }">
+    <div
+      class="login-character login-character--black"
+      :class="{
+        'is-blinking': isBlackBlinking,
+        'is-shielding': props.isPeekingPassword,
+        'is-celebrating': props.loginMood === 'success',
+        'is-worried': props.loginMood === 'error',
+      }"
+    >
       <div class="login-character__float">
         <div class="login-character__eyes">
           <span class="login-character__eye"><span class="login-character__pupil" /></span>
           <span class="login-character__eye"><span class="login-character__pupil" /></span>
         </div>
+        <span class="login-character__mouth" />
       </div>
     </div>
-    <div class="login-character login-character--orange">
+    <div
+      class="login-character login-character--orange"
+      :class="{
+        'is-peeking': props.isPeekingPassword,
+        'is-celebrating': props.loginMood === 'success',
+        'is-worried': props.loginMood === 'error',
+      }"
+    >
       <div class="login-character__float">
         <div class="login-character__dot-eyes">
           <span />
           <span />
         </div>
+        <span class="login-character__mouth" />
       </div>
     </div>
-    <div class="login-character login-character--yellow">
+    <div
+      class="login-character login-character--yellow"
+      :class="{
+        'is-shielding': props.isPeekingPassword,
+        'is-celebrating': props.loginMood === 'success',
+        'is-worried': props.loginMood === 'error',
+      }"
+    >
       <div class="login-character__float">
         <div class="login-character__dot-eyes">
           <span />

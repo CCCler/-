@@ -89,4 +89,62 @@ describe('LoginCharacterStage', () => {
     wrapper.unmount()
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('marks curious and password-focus states from props', async () => {
+    const wrapper = mount(LoginCharacterStage, {
+      props: {
+        focusTarget: 'username',
+      },
+    })
+    const stage = wrapper.get('[data-test="login-character-stage"]')
+
+    expect(stage.classes()).toContain('is-username-focus')
+    expect(stage.classes()).not.toContain('is-password-focus')
+
+    await wrapper.setProps({ focusTarget: 'password' })
+
+    expect(stage.classes()).toContain('is-password-focus')
+    expect(stage.classes()).not.toContain('is-username-focus')
+
+    await wrapper.setProps({ focusTarget: null })
+
+    expect(stage.classes()).not.toContain('is-password-focus')
+
+    wrapper.unmount()
+  })
+
+  it('peeks with orange while the other characters shield their eyes', () => {
+    const wrapper = mount(LoginCharacterStage, {
+      props: {
+        isPeekingPassword: true,
+      },
+    })
+
+    expect(wrapper.get('[data-test="login-character-stage"]').classes()).toContain('is-peeking-password')
+    expect(wrapper.get('.login-character--orange').classes()).toContain('is-peeking')
+    expect(wrapper.get('.login-character--purple').classes()).toContain('is-shielding')
+    expect(wrapper.get('.login-character--black').classes()).toContain('is-shielding')
+    expect(wrapper.get('.login-character--yellow').classes()).toContain('is-shielding')
+
+    wrapper.unmount()
+  })
+
+  it('shows success and error moods', async () => {
+    const wrapper = mount(LoginCharacterStage, {
+      props: {
+        loginMood: 'success',
+      },
+    })
+    const stage = wrapper.get('[data-test="login-character-stage"]')
+
+    expect(stage.classes()).toContain('is-login-success')
+    expect(wrapper.get('.login-character--purple').classes()).toContain('is-celebrating')
+
+    await wrapper.setProps({ loginMood: 'error' })
+
+    expect(stage.classes()).toContain('is-login-error')
+    expect(wrapper.get('.login-character--purple').classes()).toContain('is-worried')
+
+    wrapper.unmount()
+  })
 })

@@ -153,6 +153,9 @@ select {
   --yellow-x: 0px;
   --yellow-y: 0px;
   --yellow-tilt: 0deg;
+  --mood-eye-scale: 1;
+  --mood-dot-scale: 1;
+  --mood-mouth-curve: 0deg;
   position: relative;
   width: min(500px, 100%);
   max-height: min(42vh, 390px);
@@ -160,6 +163,36 @@ select {
   margin: 0;
   isolation: isolate;
   cursor: default;
+}
+
+.login-character-stage.is-username-focus {
+  --mood-eye-scale: 1.18;
+  --mood-dot-scale: 1.14;
+  --mood-mouth-curve: -4deg;
+}
+
+.login-character-stage.is-password-focus {
+  --mood-eye-scale: 1.08;
+  --mood-dot-scale: 1.08;
+  --mood-mouth-curve: 2deg;
+}
+
+.login-character-stage.is-peeking-password {
+  --mood-eye-scale: 0.78;
+  --mood-dot-scale: 0.72;
+}
+
+.login-character-stage.is-login-success {
+  --mood-eye-scale: 1.12;
+  --mood-dot-scale: 1.1;
+  --mood-mouth-curve: -10deg;
+}
+
+.login-character-stage.is-login-error {
+  --mood-eye-scale: 0.86;
+  --mood-dot-scale: 0.82;
+  --mood-mouth-curve: 10deg;
+  animation: character-shake 0.46s ease-in-out both;
 }
 
 .login-character-stage__halo {
@@ -291,12 +324,16 @@ select {
   background: #ffffff;
   box-shadow: inset 0 0 0 1px rgba(38, 38, 38, 0.08);
   transform-origin: 50% 50%;
-  transform: scaleY(1);
+  transform: scale(var(--mood-eye-scale)) scaleY(1);
   transition: transform 45ms ease-in-out;
 }
 
 .login-character.is-blinking .login-character__eye {
-  transform: scaleY(0.12);
+  transform: scale(var(--mood-eye-scale)) scaleY(0.12);
+}
+
+.login-character.is-shielding .login-character__eye {
+  transform: scale(var(--mood-eye-scale)) scaleY(0.18);
 }
 
 .login-character__pupil {
@@ -318,6 +355,11 @@ select {
   transition: transform 0.18s ease;
 }
 
+.login-character-stage.is-username-focus .login-character__dot-eyes,
+.login-character-stage.is-password-focus .login-character__dot-eyes {
+  transform: translate(var(--dot-look-x), var(--dot-look-y)) scale(var(--mood-dot-scale));
+}
+
 .login-character--orange .login-character__dot-eyes {
   top: 32%;
   left: 34%;
@@ -333,6 +375,28 @@ select {
   height: 15px;
   border-radius: 999px;
   background: #262626;
+  transition:
+    width 0.18s ease,
+    height 0.18s ease,
+    transform 0.18s ease;
+}
+
+.login-character.is-shielding .login-character__dot-eyes span {
+  height: 4px;
+  transform: translateY(5px);
+}
+
+.login-character--orange.is-peeking .login-character__dot-eyes {
+  transform: translate(calc(var(--dot-look-x) + 10px), calc(var(--dot-look-y) - 3px)) scale(1.16);
+}
+
+.login-character--orange.is-peeking .login-character__dot-eyes span:first-child {
+  width: 20px;
+}
+
+.login-character-stage.is-login-error .login-character__dot-eyes span {
+  height: 8px;
+  transform: translateY(4px);
 }
 
 .login-character__mouth {
@@ -343,6 +407,86 @@ select {
   height: 5px;
   border-radius: 999px;
   background: #2b2b2b;
+  transform: rotate(var(--mood-mouth-curve));
+  transform-origin: 50% 50%;
+  transition:
+    top 0.18s ease,
+    height 0.18s ease,
+    border-radius 0.18s ease,
+    transform 0.18s ease;
+}
+
+.login-character--purple .login-character__mouth {
+  top: 32%;
+  left: 37%;
+  width: 28%;
+}
+
+.login-character--black .login-character__mouth {
+  top: 34%;
+  left: 32%;
+  width: 36%;
+  background: #ffffff;
+}
+
+.login-character--orange .login-character__mouth {
+  top: 56%;
+  left: 41%;
+  width: 18%;
+}
+
+.login-character--yellow .login-character__mouth {
+  top: 40%;
+  left: 24%;
+  width: 54%;
+}
+
+.login-character-stage.is-username-focus .login-character {
+  animation: character-curious 0.42s ease-out both;
+}
+
+.login-character-stage.is-password-focus .login-character {
+  animation: character-lean 0.42s ease-out both;
+}
+
+.login-character-stage.is-login-success .login-character__float {
+  animation:
+    character-float 5.6s ease-in-out infinite,
+    character-pop 0.58s cubic-bezier(0.2, 0.9, 0.2, 1.25) both;
+}
+
+.login-character-stage.is-login-success .login-character__eye,
+.login-character-stage.is-login-success .login-character__dot-eyes span {
+  border-radius: 999px 999px 30% 30%;
+}
+
+.login-character-stage.is-login-success .login-character__mouth {
+  height: 9px;
+  border-radius: 0 0 999px 999px;
+}
+
+.login-character-stage.is-login-error .login-character__mouth {
+  top: 48%;
+  height: 7px;
+  border-radius: 999px 999px 0 0;
+}
+
+.login-character--orange.is-peeking .login-character__float {
+  animation:
+    character-float 5.6s ease-in-out infinite,
+    character-peek 0.72s ease-in-out both;
+}
+
+.login-character--purple.is-worried,
+.login-character--black.is-worried,
+.login-character--orange.is-worried,
+.login-character--yellow.is-worried {
+  filter: saturate(0.92);
+}
+
+.login-character--purple.is-celebrating .login-character__float,
+.login-character--orange.is-celebrating .login-character__float {
+  filter: saturate(1.12);
 }
 
 .lab-login__panel {
@@ -393,6 +537,10 @@ select {
 
 .lab-login__card .el-form-item:nth-child(2) {
   animation-delay: 0.08s;
+}
+
+.lab-login__input-field {
+  width: 100%;
 }
 
 .lab-login__card .el-input__wrapper {
@@ -473,6 +621,75 @@ select {
 
   50% {
     translate: 0 -8px;
+  }
+}
+
+@keyframes character-curious {
+  0%,
+  100% {
+    scale: 1;
+  }
+
+  45% {
+    scale: 1.025;
+  }
+}
+
+@keyframes character-lean {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+
+  55% {
+    translate: 8px -3px;
+  }
+}
+
+@keyframes character-peek {
+  0%,
+  100% {
+    scale: 1;
+    rotate: 0deg;
+  }
+
+  45% {
+    scale: 1.05;
+    rotate: 2deg;
+  }
+}
+
+@keyframes character-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  18% {
+    transform: translateX(-5px);
+  }
+
+  36% {
+    transform: translateX(5px);
+  }
+
+  54% {
+    transform: translateX(-3px);
+  }
+
+  72% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes character-pop {
+  0%,
+  100% {
+    scale: 1;
+  }
+
+  48% {
+    scale: 1.08;
   }
 }
 
@@ -1269,5 +1486,13 @@ select {
   .login-character__pupil,
   .login-character__dot-eyes {
     transition: none;
+  }
+
+  .login-character-stage.is-login-error,
+  .login-character-stage.is-username-focus .login-character,
+  .login-character-stage.is-password-focus .login-character,
+  .login-character-stage.is-login-success .login-character__float,
+  .login-character--orange.is-peeking .login-character__float {
+    animation: none;
   }
 }
