@@ -3,6 +3,7 @@ import * as Icons from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import LoginCharacterStage from '../components/LoginCharacterStage.vue'
 import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()
@@ -29,17 +30,13 @@ async function submit() {
 
 <template>
   <div class="lab-login">
-    <div class="lab-login__motion" aria-hidden="true">
-      <span class="lab-login__line lab-login__line--one" />
-      <span class="lab-login__line lab-login__line--two" />
-      <span class="lab-login__line lab-login__line--three" />
-    </div>
     <section class="lab-login__brand">
       <div class="lab-login__brand-main">
         <div class="lab-login__mark">HD</div>
         <p class="lab-login__eyebrow">LAB MANAGEMENT</p>
         <h1>智慧实验室运行及管理平台</h1>
       </div>
+      <LoginCharacterStage />
       <p class="lab-login__brand-copy">设备、场地、环境、安全、教学、耗材与效能一体化管理。</p>
     </section>
     <section class="lab-login__panel">

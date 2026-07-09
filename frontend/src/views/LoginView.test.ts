@@ -53,6 +53,7 @@ describe('LoginView', () => {
     expect((username.element as HTMLInputElement).value).toBe('')
     expect((password.element as HTMLInputElement).value).toBe('')
     expect(wrapper.text()).not.toContain('验证码')
+    expect(wrapper.find('[data-test="login-character-stage"]').exists()).toBe(true)
   })
 
   it('logs in and redirects when the login form is submitted', async () => {
@@ -66,10 +67,11 @@ describe('LoginView', () => {
     await wrapper.find('input[placeholder="用户名"]').setValue('admin')
     await wrapper.find('input[placeholder="密码"]').setValue('demo')
     await wrapper.get('form').trigger('submit')
-    await vi.runAllTimersAsync()
+    await vi.advanceTimersByTimeAsync(80)
 
     expect(localStorage.getItem('lab-platform-token')).toBe('jwt-token')
     expect(routerMocks.push).toHaveBeenCalledWith('/dashboard')
+    wrapper.unmount()
     vi.useRealTimers()
   })
 })
