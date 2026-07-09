@@ -1,49 +1,69 @@
 import { mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAuthStore } from '../stores/auth'
 import MainLayout from './MainLayout.vue'
 
-vi.mock('vue-router', () => ({
-  RouterView: { template: '<main data-test="router-view" />' },
-  useRoute: () => ({ meta: { title: '运行工作台' } }),
-  useRouter: () => ({ push: vi.fn() }),
+const appState = vi.hoisted(() => ({
+  sidebarCollapsed: false,
+  toggleSidebar: vi.fn(),
 }))
 
-describe('MainLayout', () => {
+const authState = vi.hoisted(() => ({
+  logout: vi.fn(),
+}))
+
+vi.mock('../stores/app', () => ({
+  useAppStore: () => appState,
+}))
+
+vi.mock('../stores/auth', () => ({
+  useAuthStore: () => ({
+    user: { realName: '测试管理员' },
+    menus: [],
+    can: () => true,
+    logout: authState.logout,
+  }),
+}))
+
+const routerPush = vi.hoisted(() => vi.fn())
+
+vi.mock('vue-router', () => ({
+  RouterLink: { props: ['to'], template: '<a class="router-link"><slot /></a>' },
+  RouterView: { template: '<section data-test="router-view" />' },
+  useRoute: () => ({ fullPath: '/dashboard', meta: { title: '工作台' } }),
+  useRouter: () => ({ push: routerPush }),
+}))
+
+describe('MainLayout sidebar', () => {
   beforeEach(() => {
-    setActivePinia(createPinia())
-    const auth = useAuthStore()
-    auth.user = {
-      id: 1,
-      username: 'admin',
-      realName: '系统管理员',
-      userType: 'admin',
-      dept: '计算机学院',
-      status: 'enabled',
-    }
-    auth.permissions = ['dashboard:view', 'equipment:view', 'iot:view', 'teaching:view', 'system:view']
-    auth.menus = []
+    appState.sidebarCollapsed = false
+    appState.toggleSidebar.mockClear()
+    authState.logout.mockClear()
+    routerPush.mockClear()
   })
 
-  it('renders grouped left navigation from permissions when backend menus are absent', () => {
+  it('keeps account actions in the sidebar instead of the topbar', async () => {
     const wrapper = mount(MainLayout, {
       global: {
         stubs: {
-          ElButton: { template: '<button><slot /></button>' },
-          ElIcon: { template: '<i><slot /></i>' },
-          ElInput: { template: '<input />' },
-          ElMenu: { template: '<nav><slot /></nav>' },
-          ElMenuItem: { template: '<a><slot name="title" /></a>' },
+          ElButton: { template: '<button class="el-button"><slot /></button>' },
+          ElIcon: { template: '<i class="el-icon"><slot /></i>' },
+          ElInput: { template: '<input class="el-input" />' },
+          ElMenu: { template: '<nav class="el-menu"><slot /></nav>' },
+          ElMenuItem: { props: ['index'], template: '<a class="el-menu-item"><slot /><slot name="title" /></a>' },
         },
       },
     })
 
-    expect(wrapper.text()).toContain('智慧实验室运行及管理平台')
-    expect(wrapper.text()).toContain('核心业务')
-    expect(wrapper.text()).toContain('运行监控')
-    expect(wrapper.text()).toContain('教学科研')
-    expect(wrapper.text()).toContain('系统管理')
-    expect(wrapper.text()).toContain('设备管理')
+    expect(wrapper.find('[data-test="desktop-sidebar"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="mobile-menu-button"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="mobile-sidebar-drawer"]').exists()).toBe(true)
+    expect(wrapper.find('.lab-sidebar__footer').text()).toContain('测试管理员')
+    expect(wrapper.find('[data-test="sidebar-logout"]').exists()).toBe(true)
+    expect(wrapper.find('.lab-topbar__user').exists()).toBe(false)
+
+    await wrapper.find('[data-test="sidebar-logout"]').trigger('click')
+
+    expect(authState.logout).toHaveBeenCalledTimes(1)
+    expect(routerPush).toHaveBeenCalledWith('/login')
   })
 })

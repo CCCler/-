@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import * as Icons from '@element-plus/icons-vue'
-import { computed } from 'vue'
-import { RouterView, useRoute, useRouter } from 'vue-router'
+import { computed, ref } from 'vue'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import type { MenuItem } from '../types/api'
@@ -11,8 +11,13 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
+const sidebarHovering = ref(false)
+const mobileDrawerOpen = ref(false)
 const iconMap = Icons as Record<string, unknown>
+
 const title = computed(() => route.meta.title ?? '工作台')
+const isSidebarExpanded = computed(() => !app.sidebarCollapsed || sidebarHovering.value)
+
 const menuCatalog: MenuItem[] = [
   { path: '/dashboard', title: '工作台', icon: 'DataBoard', permission: 'dashboard:view' },
   { path: '/equipment', title: '设备管理', icon: 'Cpu', permission: 'equipment:view' },
@@ -25,10 +30,12 @@ const menuCatalog: MenuItem[] = [
   { path: '/extensions', title: '扩展模块', icon: 'Connection' },
   { path: '/system', title: '系统管理', icon: 'Setting', permission: 'system:view' },
 ]
+
 const availableMenus = computed(() => {
   if (auth.menus.length) return auth.menus
   return menuCatalog.filter((menu) => !menu.permission || auth.can(menu.permission))
 })
+
 const navGroups = computed(() => {
   const groups = [
     { name: '核心业务', paths: ['/dashboard', '/equipment', '/rooms', '/safety', '/materials'] },
@@ -49,41 +56,81 @@ const navGroups = computed(() => {
 
 function logout() {
   auth.logout()
+  closeMobileDrawer()
   router.push('/login')
+}
+
+function closeMobileDrawer() {
+  mobileDrawerOpen.value = false
 }
 </script>
 
 <template>
-  <div class="lab-shell" :class="{ 'is-collapsed': app.sidebarCollapsed }">
-    <aside class="lab-sidebar">
+  <div class="lab-shell" :class="{ 'is-collapsed': !isSidebarExpanded, 'is-mobile-open': mobileDrawerOpen }">
+    <aside
+      class="lab-sidebar"
+      data-test="desktop-sidebar"
+      @mouseenter="sidebarHovering = true"
+      @mouseleave="sidebarHovering = false"
+    >
       <div class="lab-sidebar__brand">
         <span class="lab-sidebar__mark">L</span>
-        <div v-if="!app.sidebarCollapsed">
+        <div class="lab-sidebar__brand-copy">
           <p>LabOps Console</p>
           <h2>智慧实验室运行及管理平台</h2>
         </div>
       </div>
-      <el-menu
-        :collapse="app.sidebarCollapsed"
-        router
-        background-color="transparent"
-        text-color="#d7e3de"
-        active-text-color="#ffffff"
-      >
-        <template v-for="group in navGroups" :key="group.name">
-          <p v-if="!app.sidebarCollapsed" class="lab-sidebar__group">{{ group.name }}</p>
-          <el-menu-item v-for="menu in group.menus" :key="menu.path" :index="menu.path">
-            <el-icon>
-              <component :is="iconMap[menu.icon] ?? Icons.Menu" />
-            </el-icon>
-            <template #title>{{ menu.title }}</template>
-          </el-menu-item>
-        </template>
-      </el-menu>
+
+      <div class="lab-sidebar__nav">
+        <el-menu
+          :collapse="false"
+          router
+          background-color="transparent"
+          text-color="#24413b"
+          active-text-color="#ffffff"
+        >
+          <template v-for="group in navGroups" :key="group.name">
+            <p class="lab-sidebar__group">{{ group.name }}</p>
+            <el-menu-item v-for="menu in group.menus" :key="menu.path" :index="menu.path">
+              <el-icon>
+                <component :is="iconMap[menu.icon] ?? Icons.Menu" />
+              </el-icon>
+              <template #title>
+                <span class="lab-sidebar__label">{{ menu.title }}</span>
+              </template>
+            </el-menu-item>
+          </template>
+        </el-menu>
+      </div>
+
+      <div class="lab-sidebar__footer">
+        <span class="lab-sidebar__avatar">{{ auth.user?.realName?.slice(0, 1) ?? 'U' }}</span>
+        <div class="lab-sidebar__user">
+          <strong>{{ auth.user?.realName ?? '未登录用户' }}</strong>
+          <p>在线值守</p>
+        </div>
+        <el-button
+          class="lab-sidebar__logout"
+          text
+          :icon="Icons.SwitchButton"
+          aria-label="退出登录"
+          data-test="sidebar-logout"
+          @click="logout"
+        />
+      </div>
     </aside>
+
     <main class="lab-main">
       <header class="lab-topbar">
         <div class="lab-topbar__left">
+          <el-button
+            text
+            class="lab-topbar__mobile-trigger"
+            :icon="Icons.Menu"
+            aria-label="打开导航"
+            data-test="mobile-menu-button"
+            @click="mobileDrawerOpen = true"
+          />
           <el-button text :icon="Icons.Fold" aria-label="切换侧边栏" @click="app.toggleSidebar" />
           <div>
             <p class="lab-topbar__eyebrow">计算机学院实验中心</p>
@@ -93,10 +140,63 @@ function logout() {
         <div class="lab-topbar__right">
           <el-input class="lab-topbar__search" placeholder="搜索设备 / 场地 / 工单" :prefix-icon="Icons.Search" />
           <el-button circle :icon="Icons.Bell" aria-label="通知" />
-          <span class="lab-topbar__user">{{ auth.user?.realName }}</span>
-          <el-button @click="logout">退出</el-button>
         </div>
       </header>
+
+      <Transition name="lab-mobile-sidebar">
+        <div
+          v-show="mobileDrawerOpen"
+          class="lab-mobile-sidebar"
+          data-test="mobile-sidebar-drawer"
+          @click.self="closeMobileDrawer"
+        >
+          <nav class="lab-mobile-sidebar__panel" aria-label="移动端导航">
+            <button class="lab-mobile-sidebar__close" type="button" aria-label="关闭导航" @click="closeMobileDrawer">
+              <el-icon><Icons.Close /></el-icon>
+            </button>
+            <div class="lab-sidebar__brand">
+              <span class="lab-sidebar__mark">L</span>
+              <div class="lab-sidebar__brand-copy">
+                <p>LabOps Console</p>
+                <h2>智慧实验室运行及管理平台</h2>
+              </div>
+            </div>
+            <div class="lab-mobile-sidebar__groups">
+              <section v-for="group in navGroups" :key="group.name">
+                <p class="lab-sidebar__group">{{ group.name }}</p>
+                <RouterLink
+                  v-for="menu in group.menus"
+                  :key="menu.path"
+                  class="lab-mobile-sidebar__link"
+                  :to="menu.path"
+                  @click="closeMobileDrawer"
+                >
+                  <el-icon>
+                    <component :is="iconMap[menu.icon] ?? Icons.Menu" />
+                  </el-icon>
+                  <span>{{ menu.title }}</span>
+                </RouterLink>
+              </section>
+            </div>
+            <div class="lab-sidebar__footer">
+              <span class="lab-sidebar__avatar">{{ auth.user?.realName?.slice(0, 1) ?? 'U' }}</span>
+              <div class="lab-sidebar__user">
+                <strong>{{ auth.user?.realName ?? '未登录用户' }}</strong>
+                <p>在线值守</p>
+              </div>
+              <el-button
+                class="lab-sidebar__logout"
+                text
+                :icon="Icons.SwitchButton"
+                aria-label="退出登录"
+                data-test="mobile-sidebar-logout"
+                @click="logout"
+              />
+            </div>
+          </nav>
+        </div>
+      </Transition>
+
       <section class="lab-content">
         <RouterView :key="route.fullPath" />
       </section>
