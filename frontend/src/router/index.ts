@@ -23,6 +23,7 @@ function lazyLayout(path: string): () => Promise<RouteComponent> {
 export const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/dashboard' },
   { path: '/login', component: lazyView('../views/LoginView.vue'), meta: { public: true, title: '登录' } },
+  { path: '/register', component: lazyView('../views/RegisterView.vue'), meta: { public: true, title: '用户注册' } },
   {
     path: '/',
     component: lazyLayout('../layouts/MainLayout.vue'),

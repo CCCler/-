@@ -14,6 +14,8 @@ import type {
   MaterialApplicationPayload,
   Metric,
   PageResult,
+  RegisterPayload,
+  RegisterResult,
   ReservationPayload,
   ReportExportPayload,
   SafetyEventPayload,
@@ -543,6 +545,19 @@ export const authApi = {
   async login(request: LoginRequest): Promise<LoginResult> {
     const response = await http.post('/auth/login', request)
     return normalizeLoginResult(unwrapApiResponse(response.data))
+  },
+  async register(payload: RegisterPayload): Promise<RegisterResult> {
+    if (import.meta.env.VITE_USE_MOCK === 'true' && isMockMode('auth')) {
+      return extensionMock({
+        id: Date.now(),
+        username: payload.username,
+        realName: payload.realName,
+        role: 'student',
+        status: 'enabled',
+      })
+    }
+    const response = await http.post('/auth/register', payload)
+    return unwrapApiResponse(response.data)
   },
   async me(): Promise<Omit<LoginResult, 'token'>> {
     const response = await http.get('/auth/me')

@@ -57,6 +57,51 @@ describe('api client helpers', () => {
     expect(result.token).toBe('jwt-token')
   })
 
+  it('returns a student registration result in auth mock mode', async () => {
+    vi.stubEnv('VITE_USE_MOCK', 'true')
+    vi.stubEnv('VITE_REAL_API_MODULES', '')
+    const { authApi } = await import('./modules')
+
+    const result = await authApi.register({
+      username: 'zhangsan',
+      password: '123456',
+      confirmPassword: '123456',
+      realName: '张三',
+      phone: '13800000000',
+      email: 'zhangsan@example.com',
+    })
+
+    expect(result).toMatchObject({
+      username: 'zhangsan',
+      realName: '张三',
+      role: 'student',
+      status: 'enabled',
+    })
+  })
+
+  it('calls the real register endpoint when auth uses real API mode', async () => {
+    vi.stubEnv('VITE_USE_MOCK', 'true')
+    vi.stubEnv('VITE_REAL_API_MODULES', 'auth')
+    const { authApi } = await import('./modules')
+    const { http } = await import('./client')
+    const payload = {
+      username: 'zhangsan',
+      password: '123456',
+      confirmPassword: '123456',
+      realName: '张三',
+      phone: '13800000000',
+      email: 'zhangsan@example.com',
+    }
+    vi.mocked(http.post).mockResolvedValue({
+      data: makeApiResponse({ id: 10, username: 'zhangsan', realName: '张三', role: 'student', status: 'enabled' }),
+    })
+
+    const result = await authApi.register(payload)
+
+    expect(http.post).toHaveBeenCalledWith('/auth/register', payload)
+    expect(result.status).toBe('enabled')
+  })
+
   it('maps member A system module requests to real backend endpoints', async () => {
     const { systemApi } = await import('./modules')
     const { http } = await import('./client')

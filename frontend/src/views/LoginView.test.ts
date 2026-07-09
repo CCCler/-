@@ -54,6 +54,7 @@ describe('LoginView', () => {
     expect((username.element as HTMLInputElement).value).toBe('')
     expect((password.element as HTMLInputElement).value).toBe('')
     expect(wrapper.text()).not.toContain('验证码')
+    expect(wrapper.text()).toContain('还没有账号？')
     expect(wrapper.find('[data-test="login-character-stage"]').exists()).toBe(true)
   })
 
@@ -89,6 +90,7 @@ describe('LoginView', () => {
     const wrapper = mount(LoginView, {
       global: {
         plugins: [ElementPlus],
+        stubs: ['RouterLink'],
       },
     })
 

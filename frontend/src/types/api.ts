@@ -29,6 +29,23 @@ export interface LoginResult {
   roles?: string[]
 }
 
+export interface RegisterPayload {
+  username: string
+  password: string
+  confirmPassword: string
+  realName: string
+  phone?: string
+  email?: string
+}
+
+export interface RegisterResult {
+  id: number
+  username: string
+  realName: string
+  role?: string
+  status: string
+}
+
 export interface CurrentUser {
   id: number
   username: string

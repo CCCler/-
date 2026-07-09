@@ -2,6 +2,8 @@ package com.hd.lab.auth.controller;
 
 import com.hd.lab.auth.dto.LoginRequest;
 import com.hd.lab.auth.dto.LoginResponse;
+import com.hd.lab.auth.dto.RegisterRequest;
+import com.hd.lab.auth.dto.RegisterResponse;
 import com.hd.lab.auth.dto.UserProfileResponse;
 import com.hd.lab.auth.service.AuthService;
 import com.hd.lab.common.ApiResponse;
@@ -30,6 +32,11 @@ public class AuthController {
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         return ApiResponse.success(authService.login(request));
+    }
+
+    @PostMapping("/register")
+    public ApiResponse<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {
+        return ApiResponse.success(authService.register(request));
     }
 
     @GetMapping("/me")

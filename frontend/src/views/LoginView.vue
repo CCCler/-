@@ -107,7 +107,7 @@ onBeforeUnmount(() => {
       <p class="lab-login__brand-copy">设备、场地、环境、安全、教学、耗材与效能一体化管理。</p>
     </section>
     <section class="lab-login__panel">
-      <el-card class="lab-login__card" shadow="never">
+      <el-card class="lab-login__card lab-auth-border-trail" shadow="never">
         <template #header>
           <div class="lab-login__card-head">
             <p>Welcome back</p>
@@ -139,6 +139,10 @@ onBeforeUnmount(() => {
           <el-button class="lab-login__submit" type="primary" native-type="submit" :loading="loading" :icon="Icons.Right">
             登录
           </el-button>
+          <div class="lab-auth-switch">
+            <span>还没有账号？</span>
+            <router-link to="/register">立即注册</router-link>
+          </div>
         </el-form>
       </el-card>
     </section>

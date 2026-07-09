@@ -577,6 +577,109 @@ select {
   box-shadow: 0 20px 34px rgba(38, 124, 104, 0.28);
 }
 
+.lab-auth-border-trail {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: rgba(191, 219, 254, 0.68);
+}
+
+.lab-auth-border-trail::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--trail-angle),
+    transparent 0deg 248deg,
+    rgba(191, 219, 254, 0.28) 268deg,
+    rgba(59, 130, 246, 0.95) 292deg,
+    rgba(6, 182, 212, 0.95) 316deg,
+    rgba(191, 219, 254, 0.26) 338deg,
+    transparent 360deg
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  animation: auth-border-trail 4.8s linear infinite;
+}
+
+.lab-auth-border-trail .el-card__header,
+.lab-auth-border-trail .el-card__body {
+  position: relative;
+  z-index: 3;
+}
+
+@property --trail-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes auth-border-trail {
+  from {
+    --trail-angle: 0deg;
+  }
+
+  to {
+    --trail-angle: 360deg;
+  }
+}
+
+.lab-auth-switch {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 16px;
+  color: var(--lab-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lab-auth-switch a {
+  color: var(--lab-green);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.lab-auth-switch a:hover {
+  color: var(--lab-green-deep);
+}
+
+.lab-register__card {
+  width: min(460px, 100%);
+}
+
+.lab-register__card .el-card__header {
+  padding-top: 22px;
+  padding-bottom: 10px;
+}
+
+.lab-register__card .el-card__body {
+  padding-top: 0;
+}
+
+.lab-register__notice {
+  margin-bottom: 14px;
+}
+
+.lab-register__card .el-form-item {
+  margin-bottom: 14px;
+}
+
+.lab-register__card .el-input__wrapper {
+  min-height: 42px;
+}
+
 @keyframes login-enter-left {
   from {
     opacity: 0;
@@ -1469,6 +1572,27 @@ select {
 
   .lab-login__card .el-card__body {
     padding-bottom: 24px;
+  }
+
+  .lab-register__card .el-card__header {
+    padding-top: 18px;
+    padding-bottom: 8px;
+  }
+
+  .lab-register__card .el-card__body {
+    padding-bottom: 18px;
+  }
+
+  .lab-register__notice {
+    margin-bottom: 10px;
+  }
+
+  .lab-register__card .el-form-item {
+    margin-bottom: 10px;
+  }
+
+  .lab-register__card .el-input__wrapper {
+    min-height: 38px;
   }
 }
 
