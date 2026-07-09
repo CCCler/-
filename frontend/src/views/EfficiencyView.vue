@@ -9,6 +9,7 @@ import type { EfficiencyOverview, Metric, TrendPoint } from '../types/api'
 const overview = ref<EfficiencyOverview>()
 const trend = ref<TrendPoint[]>([])
 const loading = ref(false)
+const exportLoading = ref(false)
 const metrics = computed<Metric[]>(() => {
   const summary = overview.value?.summary
   if (!summary) return []
@@ -33,31 +34,23 @@ async function load() {
 
 onMounted(load)
 
-function exportReport() {
+async function exportReport() {
   const summary = overview.value?.summary
   if (!summary) {
     ElMessage.warning('暂无可导出的效能数据')
     return
   }
-  const lines = [
-    '智慧实验室效能报表',
-    `统计日期：${overview.value?.snapshotDate ?? ''}`,
-    `在线 IoT 设备：${summary.onlineIotDeviceCount ?? 0}/${summary.iotDeviceCount ?? 0}`,
-    `未关闭安全事件：${summary.openSafetyEventCount ?? 0}`,
-    `待审批耗材：${summary.pendingMaterialApplyCount ?? 0}`,
-    `活跃课程：${summary.activeCourseCount ?? 0}`,
-    '',
-    '趋势数据：',
-    ...trend.value.map((item) => `${item.label}：${item.value}`),
-  ]
-  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `efficiency-report-${overview.value?.snapshotDate ?? 'today'}.txt`
-  link.click()
-  URL.revokeObjectURL(url)
-  ElMessage.success('效能报表已导出')
+  exportLoading.value = true
+  try {
+    await memberCApi.exportReport({
+      reportType: 'efficiency',
+      period: 'daily',
+      date: overview.value?.snapshotDate,
+    })
+    ElMessage.success('效能报表已提交导出')
+  } finally {
+    exportLoading.value = false
+  }
 }
 </script>
 
@@ -70,7 +63,7 @@ function exportReport() {
       </div>
       <div style="display: flex; gap: 8px">
         <el-button :loading="loading" @click="load">刷新</el-button>
-        <el-button type="primary" @click="exportReport">导出报表</el-button>
+        <el-button class="efficiency-export-button" type="primary" :loading="exportLoading" @click="exportReport">导出报表</el-button>
       </div>
     </div>
 

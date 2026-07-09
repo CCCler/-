@@ -1,4 +1,3 @@
-import { dashboardMetrics, menuItems, permissionsByType, records, trend, users } from '../mock/data'
 import type {
   ApprovalPayload,
   BorrowPayload,
@@ -6,8 +5,8 @@ import type {
   CurrentUser,
   EfficiencyOverview,
   ExperimentSubmission,
-  ExperimentTask,
   ExperimentSubmissionPayload,
+  ExperimentTask,
   IotRealtime,
   LoginRequest,
   LoginResult,
@@ -16,15 +15,14 @@ import type {
   Metric,
   PageResult,
   ReservationPayload,
+  ReportExportPayload,
   SafetyEventPayload,
   SensorReadingPayload,
   TrendPoint,
 } from '../types/api'
-import { http, isMockMode, makeMockResponse, mockDelay, unwrapApiResponse } from './client'
+import { http, unwrapApiResponse } from './client'
 
-function page<T>(items: T[], pageNumber = 1, size = 10): PageResult<T> {
-  return { records: items.slice(0, size), total: items.length, page: pageNumber, size }
-}
+type BusinessModule = 'equipment' | 'rooms' | 'safety' | 'materials'
 
 function normalizeUser(user: Partial<CurrentUser>): CurrentUser {
   return {
@@ -32,22 +30,21 @@ function normalizeUser(user: Partial<CurrentUser>): CurrentUser {
     username: user.username ?? '',
     realName: user.realName ?? user.username ?? '',
     userType: user.userType ?? 'admin',
-    dept: user.dept ?? '计算机学院',
+    dept: user.dept ?? '',
     status: user.status ?? 'enabled',
   }
 }
 
 function normalizeLoginResult(result: LoginResult): LoginResult {
-  const permissions = result.permissions ?? []
   return {
     ...result,
     user: normalizeUser(result.user),
-    permissions,
-    menus: result.menus ?? menuItems.filter((item) => !item.permission || permissions.includes(item.permission)),
+    permissions: result.permissions ?? [],
+    menus: result.menus ?? [],
   }
 }
 
-function normalizeBusinessRecord(module: keyof typeof records, item: Record<string, any>): BusinessRecord {
+function normalizeBusinessRecord(module: BusinessModule, item: Record<string, any>): BusinessRecord {
   const fallbackName = item.name ?? item.title ?? item.description ?? item.materialName ?? '-'
   const fallbackCode = item.code ?? item.assetNo ?? item.roomCode ?? item.eventNo ?? item.materialCode ?? item.applyNo ?? item.id
 
@@ -59,6 +56,7 @@ function normalizeBusinessRecord(module: keyof typeof records, item: Record<stri
       status: item.status,
       owner: item.reporterName ?? item.ownerName ?? '安全员',
       updatedAt: item.reportedAt ?? item.updatedAt ?? '',
+      ...item,
     }
   }
 
@@ -70,9 +68,7 @@ function normalizeBusinessRecord(module: keyof typeof records, item: Record<stri
       status: item.status,
       owner: item.applicantName ?? item.category ?? '实验中心',
       updatedAt: item.updatedAt ?? item.createdAt ?? '',
-      materialId: item.materialId,
-      purpose: item.purpose,
-      quantity: item.quantity,
+      ...item,
     }
   }
 
@@ -83,144 +79,54 @@ function normalizeBusinessRecord(module: keyof typeof records, item: Record<stri
     status: item.status ?? item.openStatus ?? '',
     owner: item.owner ?? item.managerName ?? item.roomName ?? '实验中心',
     updatedAt: item.updatedAt ?? item.createdAt ?? '',
+    ...item,
   }
 }
 
-function normalizeBusinessPage(module: keyof typeof records, result: PageResult<Record<string, any>>): PageResult<BusinessRecord> {
+function normalizeBusinessPage(module: BusinessModule, result: PageResult<Record<string, any>>): PageResult<BusinessRecord> {
   return {
     ...result,
     records: result.records.map((item) => normalizeBusinessRecord(module, item)),
   }
 }
 
-const mockRealtime: IotRealtime = {
-  roomCode: 'LAB-B402',
-  metrics: [
-    { metric: '温度', value: '24.8', unit: '°C' },
-    { metric: '湿度', value: '47', unit: '%' },
-    { metric: '烟雾', value: '正常', unit: '' },
-    { metric: 'PM2.5', value: '37', unit: '' },
-    { metric: 'VOC', value: '预警', unit: '', alarmFlag: true },
-    { metric: '用电', value: '12.4', unit: 'kW' },
-  ],
+function normalizePageArray<T>(result: PageResult<T> | T[]): T[] {
+  return Array.isArray(result) ? result : result.records
 }
-
-const mockExperimentTasks: ExperimentTask[] = [
-  {
-    id: 1,
-    taskNo: 'EXP-001',
-    title: '物联网传感器采集实验',
-    courseName: '软件工程实践',
-    roomName: '物联网安全实验室B402',
-    deadline: '2026-07-12 18:00',
-    status: '进行中',
-  },
-]
-
-const mockExperimentSubmissions: ExperimentSubmission[] = [
-  {
-    id: 1,
-    taskTitle: '物联网传感器采集实验',
-    studentName: '学生张三',
-    content: '已完成传感器数据采集、清洗和趋势分析。',
-    status: 'submitted',
-    submittedAt: '2026-07-08 16:20',
-  },
-]
-
-const systemMock = {
-  users: [
-    { id: 1, username: 'admin', realName: '系统管理员', dept: '计算机学院', status: 'enabled' },
-    { id: 2, username: 'lab_manager', realName: '实验室管理员', dept: '实验中心', status: 'enabled' },
-  ],
-  roles: [
-    { id: 1, roleCode: 'ROLE_ADMIN', roleName: '系统管理员', status: 'enabled' },
-    { id: 2, roleCode: 'ROLE_MANAGER', roleName: '实验室管理员', status: 'enabled' },
-  ],
-  permissions: [
-    { id: 1, permissionCode: 'system:view', permissionName: '系统管理查看' },
-    { id: 2, permissionCode: 'equipment:view', permissionName: '设备管理查看' },
-  ],
-  apiLogs: [
-    { id: 1, method: 'GET', path: '/api/users', status: 200, operator: 'admin', createdAt: '2026-07-08 09:30' },
-  ],
-  health: { status: 'UP', database: 'UP', redis: 'UP', version: '0.1.0' },
-}
-
 
 export const authApi = {
   async login(request: LoginRequest): Promise<LoginResult> {
-    if (!isMockMode('auth')) {
-      const response = await http.post('/auth/login', request)
-      return normalizeLoginResult(unwrapApiResponse(response.data))
-    }
-
-    const user = users[request.username] ?? users.admin
-    const permissions = permissionsByType[user.userType]
-
-    return mockDelay(
-      unwrapApiResponse(
-        makeMockResponse({
-          token: `mock-token-${user.username}`,
-          user,
-          permissions,
-          menus: menuItems.filter((item) => !item.permission || permissions.includes(item.permission)),
-        }),
-      ),
-    )
+    const response = await http.post('/auth/login', request)
+    return normalizeLoginResult(unwrapApiResponse(response.data))
   },
   async me(): Promise<Omit<LoginResult, 'token'>> {
-    if (!isMockMode('auth')) {
-      const response = await http.get('/auth/me')
-      const result = unwrapApiResponse<Omit<LoginResult, 'token'>>(response.data)
-      return normalizeLoginResult({ ...result, token: '' })
-    }
-
-    return mockDelay(
-      unwrapApiResponse(
-        makeMockResponse({
-          user: users.admin,
-          permissions: permissionsByType.admin,
-          menus: menuItems.filter((item) => !item.permission || permissionsByType.admin.includes(item.permission)),
-        }),
-      ),
-    )
+    const response = await http.get('/auth/me')
+    const result = unwrapApiResponse<Omit<LoginResult, 'token'>>(response.data)
+    return normalizeLoginResult({ ...result, token: '' })
   },
 }
 
 export const dashboardApi = {
   async metrics(): Promise<Metric[]> {
-    if (!isMockMode('dashboard')) {
-      const response = await http.get('/dashboard/summary')
-      return unwrapApiResponse(response.data)
-    }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse(dashboardMetrics)))
+    const response = await http.get('/dashboard/summary')
+    return unwrapApiResponse(response.data)
   },
   async trend(): Promise<TrendPoint[]> {
-    if (!isMockMode('dashboard')) {
-      const response = await http.get('/dashboard/trends')
-      return unwrapApiResponse(response.data)
-    }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse(trend)))
+    const response = await http.get('/dashboard/trends')
+    return unwrapApiResponse(response.data)
   },
 }
 
 export const businessApi = {
-  async list(module: keyof typeof records, params?: Record<string, string | number>): Promise<PageResult<BusinessRecord>> {
-    if (!isMockMode(module)) {
-      const endpoints: Record<keyof typeof records, string> = {
-        equipment: '/equipment',
-        rooms: '/rooms',
-        safety: '/safety/events',
-        materials: '/material-applications',
-      }
-      const response = await http.get(endpoints[module], { params })
-      return normalizeBusinessPage(module, unwrapApiResponse(response.data))
+  async list(module: BusinessModule, params?: Record<string, string | number>): Promise<PageResult<BusinessRecord>> {
+    const endpoints: Record<BusinessModule, string> = {
+      equipment: '/equipment',
+      rooms: '/rooms',
+      safety: '/safety/events',
+      materials: '/material-applications',
     }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse(page(records[module] ?? []))))
+    const response = await http.get(endpoints[module], { params })
+    return normalizeBusinessPage(module, unwrapApiResponse(response.data))
   },
   async detail(module: 'equipment' | 'rooms', id: number): Promise<Record<string, unknown>> {
     const response = await http.get(`/${module}/${id}`)
@@ -257,203 +163,123 @@ export const businessApi = {
 
 export const systemApi = {
   async users(): Promise<Record<string, unknown>[]> {
-    if (!isMockMode('system')) {
-      const response = await http.get('/users')
-      return unwrapApiResponse(response.data)
-    }
-    return mockDelay(unwrapApiResponse(makeMockResponse(systemMock.users)))
+    const response = await http.get('/users')
+    return unwrapApiResponse(response.data)
+  },
+  async createUser(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const response = await http.post('/users', payload)
+    return unwrapApiResponse(response.data)
   },
   async roles(): Promise<Record<string, unknown>[]> {
-    if (!isMockMode('system')) {
-      const response = await http.get('/roles')
-      return unwrapApiResponse(response.data)
-    }
-    return mockDelay(unwrapApiResponse(makeMockResponse(systemMock.roles)))
+    const response = await http.get('/roles')
+    return unwrapApiResponse(response.data)
   },
   async permissions(): Promise<Record<string, unknown>[]> {
-    if (!isMockMode('system')) {
-      const response = await http.get('/permissions')
-      return unwrapApiResponse(response.data)
-    }
-    return mockDelay(unwrapApiResponse(makeMockResponse(systemMock.permissions)))
+    const response = await http.get('/permissions')
+    return unwrapApiResponse(response.data)
   },
   async apiLogs(): Promise<Record<string, unknown>[]> {
-    if (!isMockMode('system')) {
-      const response = await http.get('/api-logs')
-      return unwrapApiResponse(response.data)
-    }
-    return mockDelay(unwrapApiResponse(makeMockResponse(systemMock.apiLogs)))
+    const response = await http.get('/api-logs')
+    return unwrapApiResponse(response.data)
   },
   async health(): Promise<Record<string, unknown>> {
-    if (!isMockMode('system')) {
-      const response = await http.get('/system/health')
-      return unwrapApiResponse(response.data)
-    }
-    return mockDelay(unwrapApiResponse(makeMockResponse(systemMock.health)))
+    const response = await http.get('/system/health')
+    return unwrapApiResponse(response.data)
   },
 }
 
 export const memberCApi = {
   async iotRealtime(roomCode = 'LAB-B402'): Promise<IotRealtime> {
-    if (!isMockMode('iot')) {
-      const response = await http.get('/iot/realtime', { params: { roomCode } })
-      return unwrapApiResponse(response.data)
-    }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse(mockRealtime)))
+    const response = await http.get('/iot/realtime', { params: { roomCode } })
+    return unwrapApiResponse(response.data)
   },
   async iotHistory(metric = 'voc'): Promise<TrendPoint[]> {
-    if (!isMockMode('iot')) {
-      const response = await http.get('/iot/history', { params: { metric, page: 1, size: 7 } })
-      const result = unwrapApiResponse<PageResult<Record<string, any>>>(response.data)
-      return result.records
-        .slice()
-        .reverse()
-        .map((item) => ({
-          label: String(item.collectedAt ?? '').slice(5, 10) || String(item.id),
-          value: Number(item.value ?? 0),
-        }))
-    }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse(trend)))
+    const response = await http.get('/iot/history', { params: { metric, page: 1, size: 7 } })
+    const result = unwrapApiResponse<PageResult<Record<string, any>>>(response.data)
+    return result.records
+      .slice()
+      .reverse()
+      .map((item) => ({
+        label: String(item.collectedAt ?? '').slice(5, 10) || String(item.id),
+        value: Number(item.value ?? 0),
+      }))
   },
   async createIotReading(payload: SensorReadingPayload): Promise<Record<string, unknown>> {
-    if (!isMockMode('iot')) {
-      const response = await http.post('/iot/readings', payload)
-      return unwrapApiResponse(response.data)
-    }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse({ id: Date.now(), alarmFlag: false })))
+    const response = await http.post('/iot/readings', payload)
+    return unwrapApiResponse(response.data)
   },
   async experimentTasks(): Promise<PageResult<ExperimentTask>> {
-    if (!isMockMode('teaching')) {
-      const response = await http.get('/experiment-tasks')
-      return unwrapApiResponse(response.data)
-    }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse(page(mockExperimentTasks))))
+    const response = await http.get('/experiment-tasks')
+    return unwrapApiResponse(response.data)
   },
   async experimentSubmissions(): Promise<PageResult<ExperimentSubmission>> {
-    if (!isMockMode('teaching')) {
-      const response = await http.get('/experiment-submissions')
-      return unwrapApiResponse(response.data)
-    }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse(page(mockExperimentSubmissions))))
+    const response = await http.get('/experiment-submissions')
+    return unwrapApiResponse(response.data)
   },
   async submitExperiment(payload: ExperimentSubmissionPayload): Promise<Record<string, unknown>> {
-    if (!isMockMode('teaching')) {
-      const response = await http.post('/experiment-submissions', payload)
-      return unwrapApiResponse(response.data)
-    }
-
-    const task = mockExperimentTasks.find((item) => item.id === payload.taskId)
-    const submission: ExperimentSubmission = {
-      id: Date.now(),
-      taskTitle: task?.title ?? '实验任务',
-      studentName: '演示学生',
-      content: payload.content,
-      status: 'submitted',
-      submittedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
-    }
-    mockExperimentSubmissions.unshift(submission)
-    return mockDelay(unwrapApiResponse(makeMockResponse({ id: submission.id, status: submission.status })))
+    const response = await http.post('/experiment-submissions', payload)
+    return unwrapApiResponse(response.data)
   },
   async createSafetyEvent(payload: SafetyEventPayload): Promise<Record<string, unknown>> {
-    if (!isMockMode('safety')) {
-      const response = await http.post('/safety/events', payload)
-      return unwrapApiResponse(response.data)
-    }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse({ id: Date.now(), eventNo: `SE-${Date.now()}` })))
+    const response = await http.post('/safety/events', payload)
+    return unwrapApiResponse(response.data)
   },
   async createMaterialApplication(payload: MaterialApplicationPayload): Promise<Record<string, unknown>> {
-    if (!isMockMode('materials')) {
-      const response = await http.post('/material-applications', payload)
-      return unwrapApiResponse(response.data)
-    }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse({ id: Date.now(), applyNo: `MA-${Date.now()}` })))
+    const response = await http.post('/material-applications', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async approveMaterialApplication(id: number, payload: ApprovalPayload): Promise<Record<string, unknown>> {
+    const response = await http.put(`/material-applications/${id}/approve`, payload)
+    return unwrapApiResponse(response.data)
+  },
+  async materialItems(params?: Record<string, string | number>): Promise<PageResult<BusinessRecord>> {
+    const response = await http.get('/materials', { params })
+    return normalizeBusinessPage('materials', unwrapApiResponse(response.data))
   },
   async efficiencyOverview(): Promise<EfficiencyOverview> {
-    if (!isMockMode('efficiency')) {
-      const response = await http.get('/efficiency/overview')
-      return unwrapApiResponse(response.data)
-    }
-
-    return mockDelay(
-      unwrapApiResponse(
-        makeMockResponse({
-          snapshotDate: '2026-07-07',
-          summary: {
-            iotDeviceCount: 16,
-            onlineIotDeviceCount: 14,
-            openSafetyEventCount: 2,
-            pendingMaterialApplyCount: 3,
-            activeCourseCount: 5,
-          },
-          metrics: [],
-        }),
-      ),
-    )
+    const response = await http.get('/efficiency/overview')
+    return unwrapApiResponse(response.data)
   },
   async efficiencyTrend(): Promise<TrendPoint[]> {
-    if (!isMockMode('efficiency')) {
-      const [equipmentResponse, roomResponse] = await Promise.all([http.get('/efficiency/equipment'), http.get('/efficiency/rooms')])
-      const equipment = unwrapApiResponse<Record<string, number>>(equipmentResponse.data)
-      const rooms = unwrapApiResponse<Record<string, number>>(roomResponse.data)
-      return [
-        { label: '设备可用', value: Number(equipment.availableCount ?? 0) },
-        { label: '设备借用', value: Number(equipment.borrowedCount ?? 0) },
-        { label: '维保中', value: Number(equipment.maintenanceCount ?? 0) },
-        { label: '开放场地', value: Number(rooms.openRoomCount ?? 0) },
-        { label: '预约总量', value: Number(rooms.reservationCount ?? 0) },
-        { label: '待审批', value: Number(rooms.pendingReservationCount ?? 0) },
-      ]
-    }
-
-    return mockDelay(unwrapApiResponse(makeMockResponse(trend)))
+    const [equipmentResponse, roomResponse] = await Promise.all([http.get('/efficiency/equipment'), http.get('/efficiency/rooms')])
+    const equipment = unwrapApiResponse<Record<string, number>>(equipmentResponse.data)
+    const rooms = unwrapApiResponse<Record<string, number>>(roomResponse.data)
+    return [
+      { label: '设备可用', value: Number(equipment.availableCount ?? 0) },
+      { label: '设备借用', value: Number(equipment.borrowedCount ?? 0) },
+      { label: '维修中', value: Number(equipment.maintenanceCount ?? 0) },
+      { label: '开放场地', value: Number(rooms.openRoomCount ?? 0) },
+      { label: '预约总量', value: Number(rooms.reservationCount ?? 0) },
+      { label: '待审批', value: Number(rooms.pendingReservationCount ?? 0) },
+    ]
+  },
+  async exportReport(payload: ReportExportPayload): Promise<Record<string, unknown>> {
+    const response = await http.post('/reports/export', payload)
+    return unwrapApiResponse(response.data)
   },
 }
 
 export const iotApi = {
   async devices(): Promise<Record<string, unknown>[]> {
-    if (!isMockMode('iot')) {
-      const response = await http.get('/iot/devices')
-      return unwrapApiResponse(response.data)
-    }
-    return mockDelay(unwrapApiResponse(makeMockResponse([{ id: 1, code: 'IOT-B402-01', name: 'B402 环境采集器', status: 'online' }])))
+    const response = await http.get('/iot/devices')
+    return normalizePageArray(unwrapApiResponse(response.data))
   },
   async realtime(): Promise<{ label: string; value: string | number }[]> {
-    if (!isMockMode('iot')) {
-      const response = await http.get('/iot/realtime')
-      return unwrapApiResponse(response.data)
-    }
-    const realtime = await memberCApi.iotRealtime()
+    const response = await http.get('/iot/realtime')
+    const realtime = unwrapApiResponse<IotRealtime>(response.data)
     return realtime.metrics.map((item) => ({ label: item.metric, value: `${item.value}${item.unit ?? ''}` }))
   },
   async history(): Promise<TrendPoint[]> {
-    if (!isMockMode('iot')) {
-      const response = await http.get('/iot/history')
-      return unwrapApiResponse(response.data)
-    }
     return memberCApi.iotHistory()
   },
 }
 
 export const teachingApi = {
   async courses(): Promise<Record<string, unknown>[]> {
-    if (!isMockMode('teaching')) {
-      const response = await http.get('/courses')
-      return unwrapApiResponse(response.data)
-    }
-    return mockDelay(unwrapApiResponse(makeMockResponse([{ id: 1, code: 'COURSE-001', name: '软件工程实践', teacher: '任课教师' }])))
+    const response = await http.get('/courses')
+    return normalizePageArray(unwrapApiResponse(response.data))
   },
   async experimentTasks(): Promise<Record<string, unknown>[]> {
-    if (!isMockMode('teaching')) {
-      const response = await http.get('/experiment-tasks')
-      return unwrapApiResponse(response.data)
-    }
     const result = await memberCApi.experimentTasks()
     return result.records.map((item) => ({
       id: item.id,
@@ -470,11 +296,8 @@ export const teachingApi = {
 
 export const efficiencyApi = {
   async overview(): Promise<Metric[]> {
-    if (!isMockMode('efficiency')) {
-      const response = await http.get('/efficiency/overview')
-      return unwrapApiResponse(response.data)
-    }
-    const result = await memberCApi.efficiencyOverview()
+    const response = await http.get('/efficiency/overview')
+    const result = unwrapApiResponse<EfficiencyOverview>(response.data)
     return [
       { label: '在线设备', value: result.summary.onlineIotDeviceCount, delta: `${result.summary.iotDeviceCount} 总数`, tone: 'good' },
       { label: '安全事件', value: result.summary.openSafetyEventCount, delta: '待闭环', tone: 'risk' },
@@ -483,17 +306,21 @@ export const efficiencyApi = {
     ]
   },
   async equipment(): Promise<TrendPoint[]> {
-    if (!isMockMode('efficiency')) {
-      const response = await http.get('/efficiency/equipment')
-      return unwrapApiResponse(response.data)
-    }
-    return memberCApi.efficiencyTrend()
+    const response = await http.get('/efficiency/equipment')
+    const result = unwrapApiResponse<Record<string, number>>(response.data)
+    return [
+      { label: '可用', value: Number(result.availableCount ?? 0) },
+      { label: '借用', value: Number(result.borrowedCount ?? 0) },
+      { label: '维修', value: Number(result.maintenanceCount ?? 0) },
+    ]
   },
   async rooms(): Promise<TrendPoint[]> {
-    if (!isMockMode('efficiency')) {
-      const response = await http.get('/efficiency/rooms')
-      return unwrapApiResponse(response.data)
-    }
-    return memberCApi.efficiencyTrend()
+    const response = await http.get('/efficiency/rooms')
+    const result = unwrapApiResponse<Record<string, number>>(response.data)
+    return [
+      { label: '开放', value: Number(result.openRoomCount ?? 0) },
+      { label: '预约', value: Number(result.reservationCount ?? 0) },
+      { label: '待审批', value: Number(result.pendingReservationCount ?? 0) },
+    ]
   },
 }

@@ -170,3 +170,9 @@ export interface MaterialApplicationPayload {
   quantity: number
   purpose: string
 }
+
+export interface ReportExportPayload {
+  reportType: string
+  period: string
+  date?: string
+}

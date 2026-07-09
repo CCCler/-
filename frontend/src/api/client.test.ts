@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiBusinessError, isMockMode, makeMockResponse, unwrapApiResponse } from './client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ApiBusinessError, makeApiResponse, unwrapApiResponse } from './client'
 
 vi.mock('axios', () => ({
   default: {
@@ -16,11 +16,6 @@ vi.mock('axios', () => ({
   },
 }))
 
-beforeEach(() => {
-  vi.stubEnv('VITE_USE_MOCK', 'true')
-  vi.stubEnv('VITE_REAL_API_MODULES', '')
-})
-
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.resetModules()
@@ -28,7 +23,7 @@ afterEach(() => {
 
 describe('api client helpers', () => {
   it('unwraps successful standard responses', () => {
-    const result = unwrapApiResponse(makeMockResponse({ value: 7 }))
+    const result = unwrapApiResponse(makeApiResponse({ value: 7 }))
 
     expect(result).toEqual({ value: 7 })
   })
@@ -44,53 +39,13 @@ describe('api client helpers', () => {
     ).toThrow(ApiBusinessError)
   })
 
-  it('mock requests resolve asynchronously', async () => {
-    vi.useFakeTimers()
-    try {
-      const { authApi } = await import('./modules')
-      let settled = false
-      const promise = authApi.login({ username: 'admin', password: 'demo' }).then((response) => {
-        settled = true
-        return response
-      })
-
-      await Promise.resolve()
-      expect(settled).toBe(false)
-
-      await vi.advanceTimersByTimeAsync(80)
-      const response = await promise
-      expect(response.user.username).toBe('admin')
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('uses mock mode unless VITE_USE_MOCK is explicitly false or the module is enabled', () => {
-    expect(isMockMode()).toBe(true)
-    expect(isMockMode('equipment')).toBe(true)
-
-    vi.stubEnv('VITE_USE_MOCK', 'false')
-
-    expect(isMockMode()).toBe(false)
-    expect(isMockMode('equipment')).toBe(false)
-  })
-
-  it('can switch a single module to the real api while other modules stay mocked', () => {
-    vi.stubEnv('VITE_REAL_API_MODULES', 'auth,equipment')
-
-    expect(isMockMode('auth')).toBe(false)
-    expect(isMockMode('equipment')).toBe(false)
-    expect(isMockMode('dashboard')).toBe(true)
-  })
-
-  it('calls the real login endpoint when mock mode is disabled', async () => {
-    vi.stubEnv('VITE_USE_MOCK', 'false')
+  it('calls the real login endpoint', async () => {
     const { authApi } = await import('./modules')
     const { http } = await import('./client')
     vi.mocked(http.post).mockResolvedValue({
-      data: makeMockResponse({
+      data: makeApiResponse({
         token: 'jwt-token',
-        user: { id: 1, username: 'admin', realName: '系统管理员', userType: 'admin', dept: '计算机学院', status: 'enabled' },
+        user: { id: 1, username: 'admin', realName: '管理员', userType: 'admin', dept: '计算机学院', status: 'enabled' },
         permissions: ['dashboard:view'],
         menus: [{ path: '/dashboard', title: '工作台', icon: 'DataBoard', permission: 'dashboard:view' }],
       }),
@@ -103,18 +58,30 @@ describe('api client helpers', () => {
   })
 
   it('maps member A system module requests to real backend endpoints', async () => {
-    vi.stubEnv('VITE_REAL_API_MODULES', 'system')
     const { systemApi } = await import('./modules')
     const { http } = await import('./client')
-    vi.mocked(http.get).mockResolvedValue({ data: makeMockResponse([]) })
+    vi.mocked(http.get).mockResolvedValue({ data: makeApiResponse([]) })
+    vi.mocked(http.post).mockResolvedValue({ data: makeApiResponse({ id: 9, username: 'teacher_new' }) })
 
     await systemApi.users()
+    await systemApi.createUser({
+      username: 'teacher_new',
+      realName: '新教师',
+      dept: '实验中心',
+      userType: 'teacher',
+    })
     await systemApi.roles()
     await systemApi.permissions()
     await systemApi.apiLogs()
     await systemApi.health()
 
     expect(http.get).toHaveBeenCalledWith('/users')
+    expect(http.post).toHaveBeenCalledWith('/users', {
+      username: 'teacher_new',
+      realName: '新教师',
+      dept: '实验中心',
+      userType: 'teacher',
+    })
     expect(http.get).toHaveBeenCalledWith('/roles')
     expect(http.get).toHaveBeenCalledWith('/permissions')
     expect(http.get).toHaveBeenCalledWith('/api-logs')
@@ -122,10 +89,9 @@ describe('api client helpers', () => {
   })
 
   it('maps member C display modules to real backend endpoints', async () => {
-    vi.stubEnv('VITE_REAL_API_MODULES', 'iot,teaching,efficiency')
     const { efficiencyApi, iotApi, teachingApi } = await import('./modules')
     const { http } = await import('./client')
-    vi.mocked(http.get).mockResolvedValue({ data: makeMockResponse({ records: [], total: 0, page: 1, size: 10 }) })
+    vi.mocked(http.get).mockResolvedValue({ data: makeApiResponse({ records: [], total: 0, page: 1, size: 10, metrics: [], summary: {} }) })
 
     await iotApi.devices()
     await iotApi.realtime()
@@ -138,11 +104,28 @@ describe('api client helpers', () => {
 
     expect(http.get).toHaveBeenCalledWith('/iot/devices')
     expect(http.get).toHaveBeenCalledWith('/iot/realtime')
-    expect(http.get).toHaveBeenCalledWith('/iot/history')
+    expect(http.get).toHaveBeenCalledWith('/iot/history', { params: { metric: 'voc', page: 1, size: 7 } })
     expect(http.get).toHaveBeenCalledWith('/courses')
     expect(http.get).toHaveBeenCalledWith('/experiment-tasks')
     expect(http.get).toHaveBeenCalledWith('/efficiency/overview')
     expect(http.get).toHaveBeenCalledWith('/efficiency/equipment')
     expect(http.get).toHaveBeenCalledWith('/efficiency/rooms')
+  })
+
+  it('maps P1 material approval and report export to real backend endpoints', async () => {
+    const { memberCApi } = await import('./modules')
+    const { http } = await import('./client')
+    vi.mocked(http.put).mockResolvedValue({ data: makeApiResponse({ id: 11, status: 'approved' }) })
+    vi.mocked(http.post).mockResolvedValue({ data: makeApiResponse({ exportNo: 'RP-001', status: 'finished' }) })
+
+    await memberCApi.approveMaterialApplication(11, { status: 'approved', comment: 'ok' })
+    await memberCApi.exportReport({ reportType: 'efficiency', period: 'daily', date: '2026-07-09' })
+
+    expect(http.put).toHaveBeenCalledWith('/material-applications/11/approve', { status: 'approved', comment: 'ok' })
+    expect(http.post).toHaveBeenCalledWith('/reports/export', {
+      reportType: 'efficiency',
+      period: 'daily',
+      date: '2026-07-09',
+    })
   })
 })

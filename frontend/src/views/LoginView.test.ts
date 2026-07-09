@@ -8,9 +8,17 @@ const routerMocks = vi.hoisted(() => ({
   push: vi.fn(),
 }))
 
+const apiMocks = vi.hoisted(() => ({
+  login: vi.fn(),
+}))
+
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {} }),
   useRouter: () => ({ push: routerMocks.push }),
+}))
+
+vi.mock('../api/modules', () => ({
+  authApi: apiMocks,
 }))
 
 describe('LoginView', () => {
@@ -18,8 +26,13 @@ describe('LoginView', () => {
     setActivePinia(createPinia())
     localStorage.clear()
     routerMocks.push.mockClear()
-    vi.stubEnv('VITE_USE_MOCK', 'true')
-    vi.stubEnv('VITE_REAL_API_MODULES', '')
+    apiMocks.login.mockReset()
+    apiMocks.login.mockResolvedValue({
+      token: 'jwt-token',
+      user: { id: 1, username: 'admin', realName: '管理员', userType: 'admin', dept: '实验中心', status: 'enabled' },
+      permissions: ['dashboard:view'],
+      menus: [{ path: '/dashboard', title: '工作台', icon: 'DataBoard', permission: 'dashboard:view' }],
+    })
     vi.useRealTimers()
   })
 
@@ -55,7 +68,7 @@ describe('LoginView', () => {
     await wrapper.get('form').trigger('submit')
     await vi.runAllTimersAsync()
 
-    expect(localStorage.getItem('lab-platform-token')).toBe('mock-token-admin')
+    expect(localStorage.getItem('lab-platform-token')).toBe('jwt-token')
     expect(routerMocks.push).toHaveBeenCalledWith('/dashboard')
     vi.useRealTimers()
   })

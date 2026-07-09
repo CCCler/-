@@ -1,11 +1,25 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import router from './index'
+
+const apiMocks = vi.hoisted(() => ({
+  me: vi.fn(),
+}))
+
+vi.mock('../api/modules', () => ({
+  authApi: apiMocks,
+}))
 
 describe('router guard', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
+    apiMocks.me.mockReset()
+    apiMocks.me.mockResolvedValue({
+      user: { id: 1, username: 'admin', realName: '管理员', userType: 'admin', dept: '实验中心', status: 'enabled' },
+      permissions: ['system:view'],
+      menus: [{ path: '/system', title: '系统管理', icon: 'Setting', permission: 'system:view' }],
+    })
   })
 
   it('redirects unauthenticated protected routes to login', async () => {
@@ -16,7 +30,7 @@ describe('router guard', () => {
   }, 10000)
 
   it('restores permissions from persisted token before checking protected routes', async () => {
-    localStorage.setItem('lab-platform-token', 'mock-token-admin')
+    localStorage.setItem('lab-platform-token', 'jwt-token')
 
     await router.replace('/system')
     await router.isReady()

@@ -28,6 +28,7 @@ const page = ref<PageResult<BusinessRecord>>({ records: [], total: 0, page: 1, s
 let loadRequestId = 0
 const moduleName = computed(() => (route.meta.module as BusinessModule | undefined) ?? 'equipment')
 const isManagedModule = computed(() => moduleName.value === 'equipment' || moduleName.value === 'rooms')
+const isApprovalModule = computed(() => isManagedModule.value || moduleName.value === 'materials')
 const managedModule = computed(() => moduleName.value as ManagedModule)
 
 const query = reactive({ keyword: '', status: '' })
@@ -40,6 +41,10 @@ const detail = ref<Record<string, unknown>>({})
 const currentRow = ref<BusinessRecord | null>(null)
 const pendingApprovals = ref<BusinessRecord[]>([])
 const selectedApprovalId = ref<number>()
+const roomOptions = ref<BusinessRecord[]>([])
+const roomOptionsLoading = ref(false)
+const materialOptions = ref<BusinessRecord[]>([])
+const materialOptionsLoading = ref(false)
 
 const borrowForm = reactive({
   startTime: '',
@@ -111,11 +116,50 @@ const detailTitle = computed(() => {
   if (moduleName.value === 'safety') return '安全事件详情'
   return '耗材详情'
 })
-const approvalTitle = computed(() => (moduleName.value === 'equipment' ? '设备借用审批' : '场地预约审批'))
+const approvalTitle = computed(() => {
+  if (moduleName.value === 'equipment') return '设备借用审批'
+  if (moduleName.value === 'rooms') return '场地预约审批'
+  return '耗材领用审批'
+})
 
 const reservationMonthOptions = computed(() => getReservationMonthOptions())
 const reservationDayOptions = computed(() => getReservationDayOptions(currentYear, reservationForm.month))
 const selectedReservationSlot = computed(() => reservationTimeSlots[reservationForm.slotIndex])
+
+function businessRowKey(row: BusinessRecord) {
+  return `${moduleName.value}:${row.id}:${row.code}`
+}
+
+async function loadRoomOptions() {
+  if (roomOptions.value.length || roomOptionsLoading.value) return
+  roomOptionsLoading.value = true
+  try {
+    const roomPage = await businessApi.list('rooms', { page: 1, size: 100 })
+    roomOptions.value = roomPage.records
+    if (roomOptions.value.length && !roomOptions.value.some((room) => room.id === safetyForm.roomId)) {
+      safetyForm.roomId = roomOptions.value[0].id
+    }
+  } finally {
+    roomOptionsLoading.value = false
+  }
+}
+
+async function loadMaterialOptions() {
+  if (materialOptions.value.length || materialOptionsLoading.value) return
+  materialOptionsLoading.value = true
+  try {
+    const materialPage = await memberCApi.materialItems({ page: 1, size: 100 })
+    materialOptions.value = materialPage.records
+    if (
+      materialOptions.value.length &&
+      !materialOptions.value.some((material) => material.id === materialForm.materialId)
+    ) {
+      materialForm.materialId = materialOptions.value[0].id
+    }
+  } finally {
+    materialOptionsLoading.value = false
+  }
+}
 
 async function load() {
   const requestId = ++loadRequestId
@@ -176,12 +220,17 @@ async function openDetail(row: BusinessRecord) {
   detailVisible.value = true
 }
 
-function openCreate() {
+async function openCreate() {
   if (isManagedModule.value && !currentRow.value) {
     ElMessage.info(moduleName.value === 'equipment' ? '请先在列表中选择一台设备' : '请先在列表中选择一个实验室')
     return
   }
   resetForms()
+  if (moduleName.value === 'safety') {
+    await loadRoomOptions()
+  } else if (moduleName.value === 'materials') {
+    await loadMaterialOptions()
+  }
   createVisible.value = true
 }
 
@@ -198,8 +247,15 @@ function openEquipmentAction(row: BusinessRecord) {
 }
 
 async function openApproval(row: BusinessRecord) {
-  if (!isManagedModule.value) return
   currentRow.value = row
+  if (moduleName.value === 'materials') {
+    pendingApprovals.value = [row]
+    selectedApprovalId.value = row.id
+    approvalComment.value = ''
+    approvalVisible.value = true
+    return
+  }
+  if (!isManagedModule.value) return
   pendingApprovals.value = await businessApi.pendingApprovals(managedModule.value, row.id)
   if (!pendingApprovals.value.length) {
     ElMessage.info('当前记录没有待审批申请')
@@ -297,13 +353,18 @@ async function submitEquipmentAction() {
 }
 
 async function submitApproval(approved: boolean) {
-  if (!selectedApprovalId.value || !isManagedModule.value) return
+  if (!selectedApprovalId.value || !isApprovalModule.value) return
   actionLoading.value = true
   try {
-    await businessApi.approve(managedModule.value, selectedApprovalId.value, {
+    const payload = {
       status: approved ? 'approved' : 'rejected',
       comment: approvalComment.value,
-    })
+    } as const
+    if (moduleName.value === 'materials') {
+      await memberCApi.approveMaterialApplication(selectedApprovalId.value, payload)
+    } else {
+      await businessApi.approve(managedModule.value, selectedApprovalId.value, payload)
+    }
     ElMessage.success(approved ? '审批已通过' : '审批已驳回')
     approvalVisible.value = false
     await load()
@@ -354,7 +415,7 @@ load()
     </SearchPanel>
 
     <el-card shadow="never">
-      <el-table v-loading="loading" :data="page.records">
+      <el-table v-loading="loading" :data="page.records" :row-key="businessRowKey">
         <el-table-column prop="code" label="编号" min-width="150" />
         <el-table-column prop="name" label="名称" min-width="180" />
         <el-table-column label="状态" width="110">
@@ -389,7 +450,7 @@ load()
                 {{ moduleName === 'equipment' ? '状态/维修' : '编辑' }}
               </el-button>
               <el-button
-                v-if="isManagedModule"
+                v-if="isApprovalModule"
                 plain
                 size="small"
                 type="warning"
@@ -478,7 +539,20 @@ load()
         </template>
         <template v-else-if="moduleName === 'safety'">
           <el-form-item label="实验室ID">
-            <el-input-number v-model="safetyForm.roomId" :min="1" />
+            <el-select
+              v-model="safetyForm.roomId"
+              class="safety-room-select"
+              placeholder="请选择实验室"
+              :loading="roomOptionsLoading"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="room in roomOptions"
+                :key="room.id"
+                :label="`${room.code} / ${room.name}`"
+                :value="room.id"
+              />
+            </el-select>
           </el-form-item>
           <el-form-item label="事件类型">
             <el-select v-model="safetyForm.eventType" style="width: 100%">
@@ -500,7 +574,20 @@ load()
         </template>
         <template v-else>
           <el-form-item label="耗材ID">
-            <el-input-number v-model="materialForm.materialId" :min="1" />
+            <el-select
+              v-model="materialForm.materialId"
+              class="material-item-select"
+              placeholder="请选择耗材"
+              :loading="materialOptionsLoading"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="material in materialOptions"
+                :key="material.id"
+                :label="`${material.code} / ${material.name}`"
+                :value="material.id"
+              />
+            </el-select>
           </el-form-item>
           <el-form-item label="数量">
             <el-input-number v-model="materialForm.quantity" :min="0.01" :step="1" />
@@ -565,7 +652,7 @@ load()
       <template #footer>
         <el-button @click="approvalVisible = false">取消</el-button>
         <el-button :loading="actionLoading" @click="submitApproval(false)">驳回</el-button>
-        <el-button type="primary" :loading="actionLoading" @click="submitApproval(true)">通过</el-button>
+        <el-button class="approval-pass-button" type="primary" :loading="actionLoading" @click="submitApproval(true)">通过</el-button>
       </template>
     </el-dialog>
   </div>

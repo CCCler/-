@@ -27,6 +27,7 @@ import java.util.Map;
 public class MemberCService {
 
     private static final DateTimeFormatter NO_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
+    private static final List<String> APPROVAL_STATUSES = List.of("approved", "rejected");
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -455,6 +456,54 @@ public class MemberCService {
         return Map.of("id", keyHolder.getKey(), "applyNo", applyNo);
     }
 
+    @Transactional
+    public Map<String, Object> approveMaterialApplication(Long id, MemberCRequests.ApprovalRequest request, LoginUser loginUser) {
+        String status = request.status();
+        if (!APPROVAL_STATUSES.contains(status)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "approval status must be approved or rejected");
+        }
+        Long operatorId = loginUser == null ? null : loginUser.getUserId();
+        Map<String, Object> application;
+        try {
+            application = jdbcTemplate.queryForMap("""
+                SELECT id, material_id, quantity, status
+                FROM material_apply
+                WHERE id = ? AND deleted = 0
+                """, id);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "material application not found");
+        }
+        if (!"pending".equals(String.valueOf(application.get("status")))) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "material application already approved");
+        }
+
+        Long materialId = asLong(application.get("material_id"));
+        BigDecimal quantity = asBigDecimal(application.get("quantity"));
+        if ("approved".equals(status)) {
+            deductMaterialStock(materialId, id, quantity, request.comment(), operatorId);
+        }
+
+        int rows = jdbcTemplate.update(
+            "UPDATE material_apply SET status = ?, approve_user_id = ?, approve_time = NOW(), updated_by = ?, updated_at = NOW() WHERE id = ? AND deleted = 0 AND status = 'pending'",
+            status,
+            operatorId,
+            operatorId,
+            id
+        );
+        if (rows == 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "material application already approved");
+        }
+        jdbcTemplate.update(
+            "INSERT INTO operation_log (module, biz_id, action, operator_id, detail) VALUES (?, ?, ?, ?, ?)",
+            "material_apply",
+            id,
+            "approve",
+            operatorId,
+            "material application " + id + " " + status
+        );
+        return Map.of("id", id, "status", status);
+    }
+
     public Map<String, Object> efficiencyOverview(LocalDate date) {
         LocalDate snapshotDate = date == null ? latestSnapshotDate() : date;
         Map<String, Object> data = new LinkedHashMap<>();
@@ -492,6 +541,34 @@ public class MemberCService {
             "reservationCount", count("SELECT COUNT(*) FROM room_reservation WHERE deleted = 0"),
             "pendingReservationCount", count("SELECT COUNT(*) FROM room_reservation WHERE deleted = 0 AND status = 'pending'"),
             "approvedReservationCount", count("SELECT COUNT(*) FROM room_reservation WHERE deleted = 0 AND status = 'approved'")
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> exportReport(MemberCRequests.ReportExportRequest request, LoginUser loginUser) {
+        LocalDate date = request.date() == null ? latestSnapshotDate() : request.date();
+        String reportType = hasText(request.reportType()) ? request.reportType() : "efficiency";
+        String period = hasText(request.period()) ? request.period() : "daily";
+        Map<String, Object> overview = efficiencyOverview(date);
+        String exportNo = uniqueNo("RP");
+        String fileName = reportType + "-report-" + date + ".txt";
+        Long operatorId = loginUser == null ? null : loginUser.getUserId();
+        jdbcTemplate.update(
+            "INSERT INTO operation_log (module, biz_id, action, operator_id, detail) VALUES (?, ?, ?, ?, ?)",
+            "efficiency_report",
+            null,
+            "export",
+            operatorId,
+            "exportNo=" + exportNo + ", reportType=" + reportType + ", period=" + period + ", date=" + date
+        );
+        return Map.of(
+            "exportNo", exportNo,
+            "fileName", fileName,
+            "status", "finished",
+            "reportType", reportType,
+            "period", period,
+            "snapshotDate", date,
+            "content", overview
         );
     }
 
@@ -674,6 +751,48 @@ public class MemberCService {
         return count == null ? 0 : count;
     }
 
+    private void deductMaterialStock(Long materialId, Long applicationId, BigDecimal quantity, String comment, Long operatorId) {
+        BigDecimal available = jdbcTemplate.queryForObject("""
+            SELECT COALESCE(SUM(quantity), 0)
+            FROM material_batch
+            WHERE material_id = ? AND deleted = 0 AND status = 'normal' AND quantity > 0
+            """, BigDecimal.class, materialId);
+        if (available == null || available.compareTo(quantity) < 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "material stock is insufficient");
+        }
+        BigDecimal remaining = quantity;
+        List<Map<String, Object>> batches = jdbcTemplate.queryForList("""
+            SELECT id, quantity
+            FROM material_batch
+            WHERE material_id = ? AND deleted = 0 AND status = 'normal' AND quantity > 0
+            ORDER BY expire_date IS NULL, expire_date ASC, id ASC
+            """, materialId);
+        for (Map<String, Object> batch : batches) {
+            if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+                break;
+            }
+            Long batchId = asLong(batch.get("id"));
+            BigDecimal batchQuantity = asBigDecimal(batch.get("quantity"));
+            BigDecimal used = batchQuantity.min(remaining);
+            jdbcTemplate.update(
+                "UPDATE material_batch SET quantity = quantity - ?, updated_by = ?, updated_at = NOW() WHERE id = ?",
+                used,
+                operatorId,
+                batchId
+            );
+            jdbcTemplate.update(
+                "INSERT INTO stock_flow (material_id, batch_id, flow_type, quantity, related_id, remark, created_by) VALUES (?, ?, 'out', ?, ?, ?, ?)",
+                materialId,
+                batchId,
+                used.negate(),
+                applicationId,
+                hasText(comment) ? comment : "material application approved",
+                operatorId
+            );
+            remaining = remaining.subtract(used);
+        }
+    }
+
     private void ensureExists(String sql, Object id, String message) {
         Long count = jdbcTemplate.queryForObject(sql, Long.class, id);
         if (count == null || count == 0) {
@@ -715,6 +834,16 @@ public class MemberCService {
 
     private static Long asLong(Object value) {
         return value == null ? null : ((Number) value).longValue();
+    }
+
+    private static BigDecimal asBigDecimal(Object value) {
+        if (value instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        if (value instanceof Number number) {
+            return BigDecimal.valueOf(number.doubleValue());
+        }
+        return new BigDecimal(String.valueOf(value));
     }
 
     private static void setLong(PreparedStatement ps, int index, Long value) throws java.sql.SQLException {

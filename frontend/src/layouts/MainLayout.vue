@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
+import type { MenuItem } from '../types/api'
 
 const app = useAppStore()
 const auth = useAuthStore()
@@ -12,6 +13,22 @@ const router = useRouter()
 
 const iconMap = Icons as Record<string, unknown>
 const title = computed(() => route.meta.title ?? '工作台')
+const menuCatalog: MenuItem[] = [
+  { path: '/dashboard', title: '工作台', icon: 'DataBoard', permission: 'dashboard:view' },
+  { path: '/equipment', title: '设备管理', icon: 'Cpu', permission: 'equipment:view' },
+  { path: '/rooms', title: '场地预约', icon: 'OfficeBuilding', permission: 'room:view' },
+  { path: '/safety', title: '安全管理', icon: 'Warning', permission: 'safety:view' },
+  { path: '/materials', title: '耗材药剂', icon: 'Box', permission: 'material:view' },
+  { path: '/iot', title: '环境监测', icon: 'Monitor', permission: 'iot:view' },
+  { path: '/efficiency', title: '效能管理', icon: 'TrendCharts', permission: 'efficiency:view' },
+  { path: '/teaching', title: '教学管理', icon: 'Reading', permission: 'teaching:view' },
+  { path: '/extensions', title: '扩展模块', icon: 'Connection' },
+  { path: '/system', title: '系统管理', icon: 'Setting', permission: 'system:view' },
+]
+const availableMenus = computed(() => {
+  if (auth.menus.length) return auth.menus
+  return menuCatalog.filter((menu) => !menu.permission || auth.can(menu.permission))
+})
 const navGroups = computed(() => {
   const groups = [
     { name: '核心业务', paths: ['/dashboard', '/equipment', '/rooms', '/safety', '/materials'] },
@@ -24,7 +41,7 @@ const navGroups = computed(() => {
     .map((group) => ({
       ...group,
       menus: group.paths
-        .map((path) => auth.menus.find((menu) => menu.path === path))
+        .map((path) => availableMenus.value.find((menu) => menu.path === path))
         .filter((menu): menu is NonNullable<typeof menu> => Boolean(menu)),
     }))
     .filter((group) => group.menus.length > 0)

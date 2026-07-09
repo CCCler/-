@@ -157,6 +157,14 @@ public class MemberCController {
         return ApiResponse.success(service.createMaterialApplication(request, loginUser));
     }
 
+    @PutMapping("/material-applications/{id}/approve")
+    public ApiResponse<Map<String, Object>> approveMaterialApplication(
+        @PathVariable("id") Long id,
+        @Valid @RequestBody MemberCRequests.ApprovalRequest request,
+        @AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(service.approveMaterialApplication(id, request, loginUser));
+    }
+
     @GetMapping("/efficiency/overview")
     public ApiResponse<Map<String, Object>> efficiencyOverview(
         @RequestParam(name = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
@@ -171,5 +179,12 @@ public class MemberCController {
     @GetMapping("/efficiency/rooms")
     public ApiResponse<Map<String, Object>> efficiencyRooms() {
         return ApiResponse.success(service.efficiencyRooms());
+    }
+
+    @PostMapping("/reports/export")
+    public ApiResponse<Map<String, Object>> exportReport(
+        @RequestBody MemberCRequests.ReportExportRequest request,
+        @AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(service.exportReport(request, loginUser));
     }
 }

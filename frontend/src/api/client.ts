@@ -21,35 +21,18 @@ const TOKEN_KEY = 'lab-platform-token'
 
 http.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY)
-  if (token && !token.startsWith('mock-token-')) {
+  if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
 })
 
-export function isMockMode(moduleName?: string): boolean {
-  if (import.meta.env.VITE_USE_MOCK === 'false') {
-    return false
-  }
-
-  if (!moduleName) {
-    return true
-  }
-
-  const realModules = (import.meta.env.VITE_REAL_API_MODULES ?? '')
-    .split(',')
-    .map((item: string) => item.trim())
-    .filter(Boolean)
-
-  return !realModules.includes(moduleName)
-}
-
-export function makeMockResponse<T>(data: T): ApiResponse<T> {
+export function makeApiResponse<T>(data: T): ApiResponse<T> {
   return {
     code: 0,
     message: 'ok',
     data,
-    traceId: `mock-${Date.now()}`,
+    traceId: `test-${Date.now()}`,
   }
 }
 
@@ -59,10 +42,4 @@ export function unwrapApiResponse<T>(response: ApiResponse<T>): T {
   }
 
   return response.data
-}
-
-export async function mockDelay<T>(data: T, delay = 80): Promise<T> {
-  return new Promise((resolve) => {
-    window.setTimeout(() => resolve(data), delay)
-  })
 }

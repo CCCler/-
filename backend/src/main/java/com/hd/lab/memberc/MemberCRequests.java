@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public final class MemberCRequests {
@@ -70,6 +71,19 @@ public final class MemberCRequests {
         Long applicantId,
         @NotNull @DecimalMin("0.01") BigDecimal quantity,
         @NotBlank String purpose
+    ) {
+    }
+
+    public record ApprovalRequest(
+        @NotBlank String status,
+        String comment
+    ) {
+    }
+
+    public record ReportExportRequest(
+        String reportType,
+        String period,
+        LocalDate date
     ) {
     }
 }

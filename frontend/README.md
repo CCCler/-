@@ -9,57 +9,8 @@ Vue 3 + Vite frontend for the Smart Laboratory Operation and Management Platform
 - `npm test`
 - `npm run build`
 
-## Mock And Real API Switch
+## Backend API
 
-The frontend uses mock data by default, so pages remain visible while backend modules are still incomplete.
+The frontend now calls the real backend API only. Start the Spring Boot backend on `http://localhost:8080`, then start Vite. Development requests to `/api` are proxied by `vite.config.ts`.
 
-Create `frontend/.env.local` when you want to test real backend APIs.
-
-Keep all modules mocked:
-
-```env
-VITE_USE_MOCK=true
-VITE_REAL_API_MODULES=
-```
-
-Switch only completed modules to the real backend:
-
-```env
-VITE_USE_MOCK=true
-VITE_REAL_API_MODULES=auth,dashboard,equipment,rooms,safety,materials,iot,teaching,efficiency
-```
-
-Test member A system-management APIs:
-
-```env
-VITE_USE_MOCK=true
-VITE_REAL_API_MODULES=auth,system
-```
-
-Test member C display and extension APIs:
-
-```env
-VITE_USE_MOCK=true
-VITE_REAL_API_MODULES=auth,dashboard,safety,materials,iot,teaching,efficiency
-```
-
-Switch every implemented API wrapper to the real backend:
-
-```env
-VITE_USE_MOCK=false
-```
-
-Available module names:
-
-- `auth`
-- `dashboard`
-- `equipment`
-- `rooms`
-- `safety`
-- `materials`
-- `system`
-- `iot`
-- `teaching`
-- `efficiency`
-
-After changing `.env.local`, restart the Vite dev server.
+No mock-mode environment variables are required. If `frontend/.env.local` still contains old `VITE_USE_MOCK` or `VITE_REAL_API_MODULES` values, remove them because they are no longer read by the application.

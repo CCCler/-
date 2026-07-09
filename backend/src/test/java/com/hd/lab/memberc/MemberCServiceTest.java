@@ -1,0 +1,106 @@
+package com.hd.lab.memberc;
+
+import com.hd.lab.security.LoginUser;
+import com.hd.lab.system.entity.SysUser;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class MemberCServiceTest {
+
+    private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+    private final MemberCService service = new MemberCService(jdbcTemplate);
+
+    @Test
+    void approvingMaterialApplicationDeductsBatchStockAndWritesStockFlow() {
+        Map<String, Object> application = new LinkedHashMap<>();
+        application.put("id", 5L);
+        application.put("material_id", 9L);
+        application.put("quantity", new BigDecimal("3.00"));
+        application.put("status", "pending");
+
+        Map<String, Object> batch = new LinkedHashMap<>();
+        batch.put("id", 20L);
+        batch.put("quantity", new BigDecimal("10.00"));
+
+        when(jdbcTemplate.queryForMap(any(String.class), eq(5L))).thenReturn(application);
+        when(jdbcTemplate.queryForObject(any(String.class), eq(BigDecimal.class), eq(9L))).thenReturn(new BigDecimal("10.00"));
+        when(jdbcTemplate.queryForList(any(String.class), eq(9L))).thenReturn(List.of(batch));
+        when(jdbcTemplate.update(any(String.class), any(Object[].class))).thenReturn(1);
+
+        Map<String, Object> result = service.approveMaterialApplication(
+            5L,
+            new MemberCRequests.ApprovalRequest("approved", "ok"),
+            loginUser(2L)
+        );
+
+        assertThat(result).containsEntry("id", 5L).containsEntry("status", "approved");
+        verify(jdbcTemplate).update(
+            "UPDATE material_batch SET quantity = quantity - ?, updated_by = ?, updated_at = NOW() WHERE id = ?",
+            new BigDecimal("3.00"),
+            2L,
+            20L
+        );
+        verify(jdbcTemplate).update(
+            "INSERT INTO stock_flow (material_id, batch_id, flow_type, quantity, related_id, remark, created_by) VALUES (?, ?, 'out', ?, ?, ?, ?)",
+            9L,
+            20L,
+            new BigDecimal("-3.00"),
+            5L,
+            "ok",
+            2L
+        );
+        verify(jdbcTemplate).update(
+            "UPDATE material_apply SET status = ?, approve_user_id = ?, approve_time = NOW(), updated_by = ?, updated_at = NOW() WHERE id = ? AND deleted = 0 AND status = 'pending'",
+            "approved",
+            2L,
+            2L,
+            5L
+        );
+    }
+
+    @Test
+    void exportingEfficiencyReportRecordsOperationLog() {
+        when(jdbcTemplate.queryForObject("SELECT MAX(snapshot_date) FROM metric_snapshot", java.time.LocalDate.class))
+            .thenReturn(java.time.LocalDate.of(2026, 7, 9));
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Long.class))).thenReturn(0L);
+        when(jdbcTemplate.queryForList(any(String.class), any(Object.class))).thenReturn(List.of());
+
+        Map<String, Object> result = service.exportReport(
+            new MemberCRequests.ReportExportRequest("efficiency", "daily", java.time.LocalDate.of(2026, 7, 9)),
+            loginUser(3L)
+        );
+
+        assertThat(result).containsEntry("status", "finished");
+        assertThat(result.get("fileName")).asString().contains("efficiency-report-2026-07-09");
+        verify(jdbcTemplate).update(
+            eq("INSERT INTO operation_log (module, biz_id, action, operator_id, detail) VALUES (?, ?, ?, ?, ?)"),
+            eq("efficiency_report"),
+            eq(null),
+            eq("export"),
+            eq(3L),
+            any(String.class)
+        );
+    }
+
+    private static LoginUser loginUser(Long userId) {
+        SysUser user = new SysUser();
+        user.setId(userId);
+        user.setUsername("tester");
+        user.setRealName("Tester");
+        user.setUserType("admin");
+        user.setStatus("enabled");
+        return new LoginUser(user, List.of(), List.of());
+    }
+}

@@ -22,16 +22,11 @@ describe('MainLayout', () => {
       dept: '计算机学院',
       status: 'enabled',
     }
-    auth.menus = [
-      { path: '/dashboard', title: '工作台', icon: 'DataBoard', permission: 'dashboard:view' },
-      { path: '/equipment', title: '设备管理', icon: 'Cpu', permission: 'equipment:view' },
-      { path: '/iot', title: '环境监测', icon: 'Monitor', permission: 'iot:view' },
-      { path: '/teaching', title: '教学管理', icon: 'Reading', permission: 'teaching:view' },
-      { path: '/system', title: '系统管理', icon: 'Setting', permission: 'system:view' },
-    ]
+    auth.permissions = ['dashboard:view', 'equipment:view', 'iot:view', 'teaching:view', 'system:view']
+    auth.menus = []
   })
 
-  it('renders grouped left navigation for the research console shell', () => {
+  it('renders grouped left navigation from permissions when backend menus are absent', () => {
     const wrapper = mount(MainLayout, {
       global: {
         stubs: {
@@ -49,5 +44,6 @@ describe('MainLayout', () => {
     expect(wrapper.text()).toContain('运行监控')
     expect(wrapper.text()).toContain('教学科研')
     expect(wrapper.text()).toContain('系统管理')
+    expect(wrapper.text()).toContain('设备管理')
   })
 })

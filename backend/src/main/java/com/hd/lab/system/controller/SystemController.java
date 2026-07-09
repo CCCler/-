@@ -1,0 +1,94 @@
+package com.hd.lab.system.controller;
+
+import com.hd.lab.common.ApiResponse;
+import com.hd.lab.security.LoginUser;
+import com.hd.lab.system.dto.IdsRequest;
+import com.hd.lab.system.dto.StatusUpdateRequest;
+import com.hd.lab.system.dto.UserCreateRequest;
+import com.hd.lab.system.dto.UserUpdateRequest;
+import com.hd.lab.system.service.SystemService;
+import jakarta.validation.Valid;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+public class SystemController {
+
+    private final SystemService systemService;
+
+    public SystemController(SystemService systemService) {
+        this.systemService = systemService;
+    }
+
+    @GetMapping("/api/users")
+    public ApiResponse<List<Map<String, Object>>> users(
+        @RequestParam(name = "keyword", required = false) String keyword,
+        @RequestParam(name = "status", required = false) String status) {
+        return ApiResponse.success(systemService.users(keyword, status));
+    }
+
+    @PostMapping("/api/users")
+    public ApiResponse<Map<String, Object>> createUser(@Valid @RequestBody UserCreateRequest request,
+                                                       @AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(systemService.createUser(request, operatorId(loginUser)));
+    }
+
+    @PutMapping("/api/users/{id}")
+    public ApiResponse<Map<String, Object>> updateUser(@PathVariable("id") Long id,
+                                                       @Valid @RequestBody UserUpdateRequest request,
+                                                       @AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(systemService.updateUser(id, request, operatorId(loginUser)));
+    }
+
+    @PutMapping("/api/users/{id}/status")
+    public ApiResponse<Map<String, Object>> updateUserStatus(@PathVariable("id") Long id,
+                                                             @Valid @RequestBody StatusUpdateRequest request,
+                                                             @AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(systemService.updateUserStatus(id, request, operatorId(loginUser)));
+    }
+
+    @GetMapping("/api/roles")
+    public ApiResponse<List<Map<String, Object>>> roles() {
+        return ApiResponse.success(systemService.roles());
+    }
+
+    @GetMapping("/api/permissions")
+    public ApiResponse<List<Map<String, Object>>> permissions() {
+        return ApiResponse.success(systemService.permissions());
+    }
+
+    @PutMapping("/api/users/{id}/roles")
+    public ApiResponse<Map<String, Object>> assignUserRoles(@PathVariable("id") Long id,
+                                                            @Valid @RequestBody IdsRequest request) {
+        return ApiResponse.success(systemService.assignUserRoles(id, request));
+    }
+
+    @PutMapping("/api/roles/{id}/permissions")
+    public ApiResponse<Map<String, Object>> assignRolePermissions(@PathVariable("id") Long id,
+                                                                  @Valid @RequestBody IdsRequest request) {
+        return ApiResponse.success(systemService.assignRolePermissions(id, request));
+    }
+
+    @GetMapping("/api/api-logs")
+    public ApiResponse<List<Map<String, Object>>> apiLogs() {
+        return ApiResponse.success(systemService.apiLogs());
+    }
+
+    @GetMapping("/api/system/health")
+    public ApiResponse<Map<String, Object>> systemHealth() {
+        return ApiResponse.success(systemService.health());
+    }
+
+    private Long operatorId(LoginUser loginUser) {
+        return loginUser == null ? null : loginUser.getUserId();
+    }
+}

@@ -4,8 +4,7 @@ import { beforeEach, vi } from 'vitest'
 config.global.renderStubDefaultSlot = true
 
 beforeEach(() => {
-  vi.stubEnv('VITE_USE_MOCK', 'true')
-  vi.stubEnv('VITE_REAL_API_MODULES', '')
+  vi.unstubAllEnvs()
 })
 
 if (typeof window !== 'undefined' && typeof window.localStorage?.getItem !== 'function') {
