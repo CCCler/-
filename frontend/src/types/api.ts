@@ -176,3 +176,248 @@ export interface ReportExportPayload {
   period: string
   date?: string
 }
+
+export type ExtensionModuleKey = 'sample' | 'eln' | 'research' | 'panorama' | 'integration' | 'deployment'
+
+export type ExtensionStatus = 'P2 预留' | 'Mock 演示' | '后端待接入'
+
+export interface ExtensionFeature {
+  title: string
+  description: string
+}
+
+export interface ExtensionEndpoint {
+  feature: string
+  method: 'GET' | 'POST' | 'PUT'
+  path: string
+  request: string
+  response: string
+  permission: string
+  status: ExtensionStatus
+}
+
+export interface ExtensionModuleOverview {
+  key: ExtensionModuleKey
+  name: string
+  subsystem: string
+  description: string
+  roles: string[]
+  statuses: ExtensionStatus[]
+  features: ExtensionFeature[]
+  flow: string[]
+  tables: string[]
+  endpoints: ExtensionEndpoint[]
+}
+
+export interface SampleRecord {
+  id: number
+  sampleNo: string
+  sampleName: string
+  inspectionItem: string
+  owner: string
+  roomName: string
+  status: '待审核' | '检测中' | '报告已归档'
+  submittedAt: string
+}
+
+export interface InspectionApplication {
+  id: number
+  applicationNo: string
+  sampleNo: string
+  applicant: string
+  inspectionItem: string
+  status: string
+  createdAt: string
+}
+
+export interface InspectionTask {
+  id: number
+  taskNo: string
+  sampleNo: string
+  assignee: string
+  scheduleDate: string
+  status: string
+}
+
+export interface InspectionReport {
+  id: number
+  reportNo: string
+  sampleNo: string
+  conclusion: string
+  archivedAt: string
+  status: string
+}
+
+export interface ElnNotebook {
+  id: number
+  notebookNo: string
+  title: string
+  owner: string
+  templateName: string
+  status: string
+}
+
+export interface ElnEntry {
+  id: number
+  entryNo: string
+  notebookNo: string
+  title: string
+  author: string
+  version: string
+  status: '草稿' | '已提交' | '已批注'
+  updatedAt: string
+}
+
+export interface ElnAttachment {
+  id: number
+  entryNo: string
+  fileName: string
+  fileType: string
+  uploadedAt: string
+}
+
+export interface ElnReview {
+  id: number
+  entryNo: string
+  reviewer: string
+  comment: string
+  status: string
+  reviewedAt: string
+}
+
+export interface ElnVersion {
+  id: number
+  entryNo: string
+  version: string
+  editor: string
+  changedAt: string
+  summary: string
+}
+
+export interface ResearchProject {
+  id: number
+  projectNo: string
+  projectName: string
+  leader: string
+  period: string
+  status: string
+}
+
+export interface ResearchActivity {
+  id: number
+  activityNo: string
+  projectNo: string
+  activityName: string
+  resources: string[]
+  status: '申请中' | '已审批' | '已归档'
+  scheduledAt: string
+}
+
+export interface ActivityResource {
+  id: number
+  activityNo: string
+  resourceName: string
+  resourceType: string
+  occupiedAt: string
+}
+
+export interface ResearchOutput {
+  id: number
+  outputNo: string
+  projectNo: string
+  title: string
+  outputType: string
+  status: string
+}
+
+export interface PanoramaScene {
+  id: number
+  sceneNo: string
+  sceneName: string
+  resourceType: string
+  visibility: '公开' | '内部'
+  coverUrl?: string
+  status: string
+}
+
+export interface PanoramaHotspot {
+  id: number
+  sceneNo: string
+  name: string
+  targetType: string
+  description: string
+}
+
+export interface VisitLog {
+  id: number
+  sceneNo: string
+  visitorType: string
+  visitedAt: string
+  source: string
+}
+
+export interface ApiClient {
+  id: number
+  clientId: string
+  systemName: string
+  recentEndpoint: string
+  status: '启用' | '停用'
+}
+
+export interface ApiToken {
+  accessToken: string
+  tokenType: string
+  expiresIn: number
+  scope: string
+}
+
+export interface ApiLog {
+  id: number
+  clientId: string
+  endpoint: string
+  method: string
+  statusCode: number
+  durationMs: number
+  calledAt: string
+}
+
+export interface DataDictionary {
+  id: number
+  dictCode: string
+  dictName: string
+  itemCount: number
+  updatedAt: string
+}
+
+export interface ServerNode {
+  id: number
+  nodeNo: string
+  nodeName: string
+  ip: string
+  serviceStatus: 'UP' | 'DOWN' | 'DEGRADED'
+  role: string
+}
+
+export interface DeployConfig {
+  id: number
+  configKey: string
+  configValue: string
+  environment: string
+  updatedAt: string
+}
+
+export interface SystemLog {
+  id: number
+  level: 'INFO' | 'WARN' | 'ERROR'
+  serviceName: string
+  message: string
+  loggedAt: string
+}
+
+export interface BackupRecord {
+  id: number
+  backupNo: string
+  target: string
+  backupStatus: '成功' | '失败'
+  createdAt: string
+}
