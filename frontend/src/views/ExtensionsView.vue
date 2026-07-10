@@ -113,7 +113,7 @@ const mockTables: Record<ExtensionModuleKey, MockTable> = {
 }
 
 const canManageIntegration = computed(() => auth.can('system:view') || auth.user?.userType === 'admin')
-const visibleModules = computed(() => modules.value.filter((item) => item.key !== 'integration' || canManageIntegration.value))
+const visibleModules = computed(() => modules.value.filter((item) => item.key !== 'panorama' && (item.key !== 'integration' || canManageIntegration.value)))
 const activeModule = computed(() => visibleModules.value.find((item) => item.key === activeKey.value) ?? visibleModules.value[0])
 const activeMockTable = computed(() => mockTables[activeModule.value?.key ?? activeKey.value])
 const activeHotspots = computed(() => extensionMockData.panoramaHotspots.filter((item) => item.sceneNo === 'PANO-2026-001'))

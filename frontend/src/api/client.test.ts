@@ -180,7 +180,7 @@ describe('api client helpers', () => {
   it('returns extension module mock data in mock mode', async () => {
     vi.stubEnv('VITE_USE_MOCK', 'true')
     vi.stubEnv('VITE_REAL_API_MODULES', '')
-    const { extensionApi } = await import('./modules')
+    const { extensionApi, extensionMockData } = await import('./modules')
 
     const modules = await extensionApi.modules()
     const samples = await extensionApi.samples()
@@ -192,7 +192,11 @@ describe('api client helpers', () => {
       sampleName: '传感器封装材料样品',
       inspectionItem: '耐腐蚀测试',
     })
-    expect(panoramas[0].sceneNo).toBe('PANO-2026-001')
+    expect(panoramas[0].sceneNo).toBe('PANO-2026-002')
+    expect(extensionMockData.panoramaHotspots[0]).toMatchObject({
+      targetId: 25,
+      equipmentAssetNo: 'EQ-LAB-FH-001',
+    })
   })
 
   it('maps extension real API methods to specification endpoints', async () => {

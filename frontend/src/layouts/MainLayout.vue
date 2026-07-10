@@ -28,6 +28,7 @@ const menuCatalog: MenuItem[] = [
   { path: '/efficiency', title: '效能管理', icon: 'TrendCharts', permission: 'efficiency:view' },
   { path: '/teaching', title: '教学管理', icon: 'Reading', permission: 'teaching:view' },
   { path: '/extensions', title: '扩展模块', icon: 'Connection' },
+  { path: '/extensions/panorama', title: '3D 全景展示', icon: 'View' },
   { path: '/system', title: '系统管理', icon: 'Setting', permission: 'system:view' },
 ]
 
@@ -40,7 +41,7 @@ const navGroups = computed(() => {
   const groups = [
     { name: '核心业务', paths: ['/dashboard', '/equipment', '/rooms', '/safety', '/materials'] },
     { name: '运行监控', paths: ['/iot', '/efficiency'] },
-    { name: '教学科研', paths: ['/teaching', '/extensions'] },
+    { name: '教学科研', paths: ['/teaching', '/extensions', '/extensions/panorama'] },
     { name: '系统管理', paths: ['/system'] },
   ]
 

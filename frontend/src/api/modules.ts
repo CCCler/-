@@ -321,13 +321,18 @@ export const extensionMockData = {
     { id: 2, outputNo: 'RO-2026-002', projectNo: 'RP-2026-002', title: '设备故障预测数据集', outputType: '数据集', status: '整理中' },
   ] satisfies ResearchOutput[],
   panoramas: [
-    { id: 1, sceneNo: 'PANO-2026-001', sceneName: '软件工程实验室 A302', resourceType: '全景图片', visibility: '公开', status: '可展示' },
-    { id: 2, sceneNo: 'PANO-2026-002', sceneName: '物联网综合实验室 B401', resourceType: '资源链接', visibility: '内部', status: '配置中' },
+    { id: 2, sceneNo: 'PANO-2026-002', sceneName: 'A301 GLB Laboratory', resourceType: 'three-lab', visibility: '公开', roomName: 'A301', location: '实验教学楼', status: 'enabled' },
   ] satisfies PanoramaScene[],
   panoramaHotspots: [
-    { id: 1, sceneNo: 'PANO-2026-001', name: '教师演示工作站', targetType: '设备', description: '用于课程演示和代码投屏。' },
-    { id: 2, sceneNo: 'PANO-2026-001', name: '网络交换机', targetType: '设备', description: '支撑实验室局域网与 IoT 设备接入。' },
-    { id: 3, sceneNo: 'PANO-2026-001', name: '安全出口', targetType: '安全设施', description: '参观导览中的安全提示热点。' },
+    { id: 9, sceneNo: 'PANO-2026-002', name: '化学通风柜01', targetType: 'equipment', targetId: 25, description: '化学通风柜（Chemical Fume Hood）。用于实验过程中有害气体、挥发性化学物质的局部排风与安全防护。', modelType: 'chemical-fume-hood', equipmentAssetNo: 'EQ-LAB-FH-001', equipmentName: '化学通风柜01', equipmentType: 'chemical-fume-hood', equipmentModel: 'lab.glb', equipmentStatus: 'available' },
+    { id: 10, sceneNo: 'PANO-2026-002', name: '化学通风柜02', targetType: 'equipment', targetId: 26, description: '化学通风柜（Chemical Fume Hood）。用于实验过程中有害气体、挥发性化学物质的局部排风与安全防护。', modelType: 'chemical-fume-hood', equipmentAssetNo: 'EQ-LAB-FH-002', equipmentName: '化学通风柜02', equipmentType: 'chemical-fume-hood', equipmentModel: 'lab.glb', equipmentStatus: 'available' },
+    { id: 11, sceneNo: 'PANO-2026-002', name: '万向排风罩01', targetType: 'equipment', targetId: 27, description: '用于在实验台局部捕集实验过程中产生的烟雾、蒸汽和轻微粉尘；可调整罩口朝向以提高捕集效果。', modelType: 'exhaust-arm', equipmentAssetNo: 'EQ-LAB-EXH-001', equipmentName: '万向排风罩01', equipmentType: 'exhaust-arm', equipmentModel: 'lab.glb', equipmentStatus: 'available' },
+    { id: 12, sceneNo: 'PANO-2026-002', name: '万向排风罩02', targetType: 'equipment', targetId: 28, description: '用于在实验台局部捕集实验过程中产生的烟雾、蒸汽和轻微粉尘；可调整罩口朝向以提高捕集效果。', modelType: 'exhaust-arm', equipmentAssetNo: 'EQ-LAB-EXH-002', equipmentName: '万向排风罩02', equipmentType: 'exhaust-arm', equipmentModel: 'lab.glb', equipmentStatus: 'available' },
+    { id: 13, sceneNo: 'PANO-2026-002', name: '万向排风罩03', targetType: 'equipment', targetId: 29, description: '用于在实验台局部捕集实验过程中产生的烟雾、蒸汽和轻微粉尘；可调整罩口朝向以提高捕集效果。', modelType: 'exhaust-arm', equipmentAssetNo: 'EQ-LAB-EXH-003', equipmentName: '万向排风罩03', equipmentType: 'exhaust-arm', equipmentModel: 'lab.glb', equipmentStatus: 'available' },
+    { id: 14, sceneNo: 'PANO-2026-002', name: '万象排风罩04', targetType: 'equipment', targetId: 30, description: '用于在实验台局部捕集实验过程中产生的烟雾、蒸汽和轻微粉尘；可调整罩口朝向以提高捕集效果。', modelType: 'exhaust-arm', equipmentAssetNo: 'EQ-LAB-EXH-004', equipmentName: '万象排风罩04', equipmentType: 'exhaust-arm', equipmentModel: 'lab.glb', equipmentStatus: 'available' },
+    { id: 15, sceneNo: 'PANO-2026-002', name: '中央岛式实验台', targetType: 'equipment', targetId: 31, description: '供样品制备、常规化学操作和仪器放置使用的中央工作区域，配有耐腐蚀台面和下方储物柜。', modelType: 'laboratory-bench', equipmentAssetNo: 'EQ-LAB-BENCH-001', equipmentName: '中央岛式实验台', equipmentType: 'laboratory-bench', equipmentModel: 'lab.glb', equipmentStatus: 'available' },
+    { id: 16, sceneNo: 'PANO-2026-002', name: '实验室排风扇', targetType: 'equipment', targetId: 32, description: '为实验室排风系统提供动力，持续将通风柜和局部排风罩捕集的空气排出实验区域。', modelType: 'exhaust-fan', equipmentAssetNo: 'EQ-LAB-FAN-001', equipmentName: '实验室排风扇', equipmentType: 'exhaust-fan', equipmentModel: 'lab.glb', equipmentStatus: 'available' },
+    { id: 17, sceneNo: 'PANO-2026-002', name: '实验室排风主管道', targetType: 'equipment', targetId: 33, description: '连接通风柜、万向排风罩和排风设备的主管网络，用于汇集并输送实验过程中产生的废气。', modelType: 'exhaust-duct', equipmentAssetNo: 'EQ-LAB-DUCT-001', equipmentName: '实验室排风主管道', equipmentType: 'exhaust-duct', equipmentModel: 'lab.glb', equipmentStatus: 'available' },
   ] satisfies PanoramaHotspot[],
   visitLogs: [
     { id: 1, sceneNo: 'PANO-2026-001', visitorType: '访客', visitedAt: '2026-07-05 13:20', source: '公开导览页' },

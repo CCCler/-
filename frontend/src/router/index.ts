@@ -37,6 +37,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'materials', component: lazyView('../views/BusinessListView.vue'), meta: { title: '耗材药剂', module: 'materials', permission: 'material:view' } },
       { path: 'efficiency', component: lazyView('../views/EfficiencyView.vue'), meta: { title: '效能管理', permission: 'efficiency:view' } },
       { path: 'extensions', component: lazyView('../views/ExtensionsView.vue'), meta: { title: '扩展模块' } },
+      { path: 'extensions/panorama', component: lazyView('../views/PanoramaExplorer.vue'), meta: { title: '3D 全景展示' } },
       { path: 'system', component: lazyView('../views/SystemView.vue'), meta: { title: '系统管理', permission: 'system:view' } },
     ],
   },

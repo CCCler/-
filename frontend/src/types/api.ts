@@ -402,6 +402,8 @@ export interface PanoramaScene {
   resourceType: string
   visibility: '公开' | '内部'
   coverUrl?: string
+  roomName?: string
+  location?: string
   status: string
 }
 
@@ -409,8 +411,19 @@ export interface PanoramaHotspot {
   id: number
   sceneNo: string
   name: string
+  x?: number
+  y?: number
+  z?: number
   targetType: string
+  targetId?: number
   description: string
+  modelType?: string
+  positionJson?: string
+  equipmentAssetNo?: string
+  equipmentName?: string
+  equipmentType?: string
+  equipmentModel?: string
+  equipmentStatus?: string
 }
 
 export interface VisitLog {
