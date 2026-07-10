@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -61,6 +62,24 @@ public class MemberCController {
     @PostMapping("/iot/readings")
     public ApiResponse<Map<String, Object>> createReading(@Valid @RequestBody MemberCRequests.SensorReadingRequest request) {
         return ApiResponse.success(service.createIotReading(request));
+    }
+
+    @PostMapping("/open/auth/token")
+    public ApiResponse<Map<String, Object>> openAuthToken(@Valid @RequestBody MemberCRequests.OpenTokenRequest request) {
+        return ApiResponse.success(service.createOpenToken(request));
+    }
+
+    @GetMapping("/open/labs")
+    public ApiResponse<List<Map<String, Object>>> openLabs(
+        @RequestHeader(name = "Authorization", required = false) String authorization) {
+        return ApiResponse.success(service.openLabs(authorization));
+    }
+
+    @PostMapping("/open/iot/readings")
+    public ApiResponse<Map<String, Object>> openIotReading(
+        @Valid @RequestBody MemberCRequests.SensorReadingRequest request,
+        @RequestHeader(name = "Authorization", required = false) String authorization) {
+        return ApiResponse.success(service.createOpenIotReading(request, authorization));
     }
 
     @GetMapping("/iot/threshold-rules")

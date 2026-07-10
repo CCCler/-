@@ -117,6 +117,14 @@ public class SystemService {
         return mapper.selectApiLogs();
     }
 
+    public List<Map<String, Object>> apiClients() {
+        return mapper.selectApiClients();
+    }
+
+    public List<Map<String, Object>> dataDictionaries() {
+        return mapper.selectDataDictionaries();
+    }
+
     public Map<String, Object> health() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("status", "UP");

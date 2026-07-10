@@ -196,7 +196,7 @@ export interface ReportExportPayload {
 
 export type ExtensionModuleKey = 'sample' | 'eln' | 'research' | 'panorama' | 'integration' | 'deployment'
 
-export type ExtensionStatus = 'P2 预留' | 'P2 扩展' | 'Mock 演示' | '后端待接入' | '真实接口' | '流程可用' | '已接入'
+export type ExtensionStatus = string
 
 export interface ExtensionFeature {
   title: string
@@ -451,6 +451,7 @@ export interface DataDictionary {
   dictCode: string
   dictName: string
   itemCount: number
+  enabledCount?: number
   updatedAt: string
 }
 

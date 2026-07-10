@@ -137,7 +137,7 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     subsystem: '样品送检子系统',
     description: '管理样品登记、送检申请、检测排期、结果上传和报告归档。',
     roles: ['科研人员', '实验室管理员', '检测人员', '学院领导'],
-    statuses: ['P2 扩展', '真实接口', '流程可用'],
+    statuses: ['样品登记', '送检审核', '报告归档'],
     features: [
       { title: '样品登记', description: '登记样品编号、名称、来源实验室和送检项目。' },
       { title: '送检申请', description: '发起检测申请并进入管理员审核流程。' },
@@ -148,10 +148,10 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     flow: ['样品登记', '送检申请', '检测任务分派', '检测结果上传', '报告归档'],
     tables: ['sample', 'inspection_application', 'inspection_task', 'inspection_report'],
     endpoints: [
-      { feature: '样品登记', method: 'POST', path: '/api/samples', request: '样品名称、来源、送检项目', response: '样品编号、登记状态', permission: '科研人员/管理员', status: '后端待接入' },
-      { feature: '送检申请', method: 'POST', path: '/api/inspection-applications', request: '样品编号、检测项目、申请说明', response: '申请编号、审核状态', permission: '科研人员', status: '后端待接入' },
-      { feature: '检测任务分派', method: 'PUT', path: '/api/inspection-tasks/{id}/assign', request: '检测人员、排期日期', response: '任务编号、任务状态', permission: '实验室管理员', status: '后端待接入' },
-      { feature: '报告归档', method: 'POST', path: '/api/inspection-reports', request: '任务编号、检测结论、报告文件', response: '报告编号、归档状态', permission: '检测人员', status: '后端待接入' },
+      { feature: '样品登记', method: 'POST', path: '/api/samples', request: '样品名称、来源、送检项目', response: '样品编号、登记状态', permission: '科研人员/管理员', status: '规划中' },
+      { feature: '送检申请', method: 'POST', path: '/api/inspection-applications', request: '样品编号、检测项目、申请说明', response: '申请编号、审核状态', permission: '科研人员', status: '规划中' },
+      { feature: '检测任务分派', method: 'PUT', path: '/api/inspection-tasks/{id}/assign', request: '检测人员、排期日期', response: '任务编号、任务状态', permission: '实验室管理员', status: '规划中' },
+      { feature: '报告归档', method: 'POST', path: '/api/inspection-reports', request: '任务编号、检测结论、报告文件', response: '报告编号、归档状态', permission: '检测人员', status: '规划中' },
     ],
   },
   {
@@ -160,7 +160,7 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     subsystem: '电子实验记录本子系统',
     description: '替代纸质实验记录，支持实验过程、数据、图片、附件和签名留痕，保证记录可追溯。',
     roles: ['学生', '任课教师', '科研人员', '实验室管理员'],
-    statuses: ['P2 预留', 'Mock 演示', '后端待接入'],
+    statuses: ['实验记录', '教师批注', '版本留痕'],
     features: [
       { title: '记录本模板', description: '维护课程实验、科研实验等记录模板。' },
       { title: '实验记录填写', description: '填写实验步骤、数据、结论与过程说明。' },
@@ -171,10 +171,10 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     flow: ['选择模板', '填写记录', '上传附件', '提交批注', '版本留痕'],
     tables: ['eln_notebook', 'eln_entry', 'eln_attachment', 'eln_review'],
     endpoints: [
-      { feature: '创建记录本', method: 'POST', path: '/api/eln/notebooks', request: '标题、模板、所属实验', response: '记录本编号', permission: '学生/科研人员', status: '后端待接入' },
-      { feature: '填写实验记录', method: 'POST', path: '/api/eln/entries', request: '记录本编号、正文、附件', response: '记录编号、版本号', permission: '学生/科研人员', status: '后端待接入' },
-      { feature: '教师批注', method: 'POST', path: '/api/eln/reviews', request: '记录编号、批注意见、结论', response: '批注状态', permission: '任课教师', status: '后端待接入' },
-      { feature: '版本查询', method: 'GET', path: '/api/eln/entries/{id}/versions', request: '记录 ID', response: '版本列表', permission: '相关参与人', status: '后端待接入' },
+      { feature: '创建记录本', method: 'POST', path: '/api/eln/notebooks', request: '标题、模板、所属实验', response: '记录本编号', permission: '学生/科研人员', status: '规划中' },
+      { feature: '填写实验记录', method: 'POST', path: '/api/eln/entries', request: '记录本编号、正文、附件', response: '记录编号、版本号', permission: '学生/科研人员', status: '规划中' },
+      { feature: '教师批注', method: 'POST', path: '/api/eln/reviews', request: '记录编号、批注意见、结论', response: '批注状态', permission: '任课教师', status: '规划中' },
+      { feature: '版本查询', method: 'GET', path: '/api/eln/entries/{id}/versions', request: '记录 ID', response: '版本列表', permission: '相关参与人', status: '规划中' },
     ],
   },
   {
@@ -183,7 +183,7 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     subsystem: '科研活动管理子系统',
     description: '对科研项目、活动申请、会议记录、成果资料和实验资源占用进行统一管理。',
     roles: ['科研人员', '学院领导', '实验室管理员', '学生'],
-    statuses: ['P2 预留', 'Mock 演示', '后端待接入'],
+    statuses: ['项目建档', '活动审批', '成果归档'],
     features: [
       { title: '科研项目台账', description: '维护项目编号、负责人、周期和状态。' },
       { title: '活动申请', description: '提交会议、研讨、测试等科研活动申请。' },
@@ -209,7 +209,7 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     subsystem: '3D 全景展示子系统',
     description: '以全景图、热点标注和设备信息卡片展示实验室空间，支持教学展示和参观导览。',
     roles: ['访客', '学生', '实验室管理员', '学院领导'],
-    statuses: ['P2 预留', 'Mock 演示', '后端待接入'],
+    statuses: ['全景导览', '热点标注', '访问记录'],
     features: [
       { title: '全景资源管理', description: '维护实验室全景图片或资源链接。' },
       { title: '热点标注', description: '标注设备、出口、安全设施等空间热点。' },
@@ -220,10 +220,10 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     flow: ['上传全景资源', '维护热点', '配置可见性', '访问导览', '记录访问日志'],
     tables: ['panorama_scene', 'panorama_hotspot', 'file_resource', 'visit_log'],
     endpoints: [
-      { feature: '全景列表', method: 'GET', path: '/api/panoramas', request: '可见范围、实验室', response: '场景列表', permission: '公开/内部', status: '后端待接入' },
-      { feature: '热点标注', method: 'POST', path: '/api/panoramas/{id}/hotspots', request: '热点名称、坐标、说明', response: '热点编号', permission: '实验室管理员', status: '后端待接入' },
-      { feature: '场景资源', method: 'GET', path: '/api/panoramas/{id}/scene', request: '场景 ID', response: '全景资源与热点', permission: '公开/内部', status: '后端待接入' },
-      { feature: '访问记录', method: 'POST', path: '/api/visit-logs', request: '场景编号、访问来源', response: '访问日志编号', permission: '访客/用户', status: '后端待接入' },
+      { feature: '全景列表', method: 'GET', path: '/api/panoramas', request: '可见范围、实验室', response: '场景列表', permission: '公开/内部', status: '规划中' },
+      { feature: '热点标注', method: 'POST', path: '/api/panoramas/{id}/hotspots', request: '热点名称、坐标、说明', response: '热点编号', permission: '实验室管理员', status: '规划中' },
+      { feature: '场景资源', method: 'GET', path: '/api/panoramas/{id}/scene', request: '场景 ID', response: '全景资源与热点', permission: '公开/内部', status: '规划中' },
+      { feature: '访问记录', method: 'POST', path: '/api/visit-logs', request: '场景编号、访问来源', response: '访问日志编号', permission: '访客/用户', status: '规划中' },
     ],
   },
   {
@@ -231,8 +231,8 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     name: '数据对接',
     subsystem: '数据对接子系统',
     description: '提供统一 API、数据字典、接口日志和第三方系统对接能力，减少信息孤岛。',
-    roles: ['系统管理员', '后端开发人员', '第三方系统管理员'],
-    statuses: ['P2 预留', 'Mock 演示', '后端待接入'],
+    roles: ['系统管理员', '第三方系统管理员'],
+    statuses: ['开放接口', '令牌鉴权', '接口审计'],
     features: [
       { title: '统一接口网关', description: '统一开放实验室数据访问入口。' },
       { title: '数据字典', description: '维护跨系统字段、枚举和编码口径。' },
@@ -243,10 +243,10 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     flow: ['注册客户端', '签发令牌', '调用开放接口', '写入接口日志', '同步业务数据'],
     tables: ['api_client', 'api_token', 'api_log', 'data_dictionary'],
     endpoints: [
-      { feature: '接口鉴权', method: 'POST', path: '/api/open/auth/token', request: '客户端编号、密钥', response: '访问令牌、有效期', permission: '第三方系统', status: '后端待接入' },
-      { feature: '实验室开放数据', method: 'GET', path: '/api/open/labs', request: '令牌、查询条件', response: '实验室列表', permission: '第三方系统', status: '后端待接入' },
-      { feature: 'IoT 数据写入', method: 'POST', path: '/api/open/iot/readings', request: '设备编号、指标值、采集时间', response: '接收状态', permission: '第三方系统', status: '后端待接入' },
-      { feature: '接口日志', method: 'GET', path: '/api/api-logs', request: '客户端、时间范围', response: '调用日志列表', permission: '系统管理员', status: '后端待接入' },
+      { feature: '接口鉴权', method: 'POST', path: '/api/open/auth/token', request: '客户端编号、密钥', response: '访问令牌、有效期', permission: '第三方系统', status: '可用' },
+      { feature: '实验室开放数据', method: 'GET', path: '/api/open/labs', request: '令牌、查询条件', response: '实验室列表', permission: '第三方系统', status: '可用' },
+      { feature: 'IoT 数据写入', method: 'POST', path: '/api/open/iot/readings', request: '设备编号、指标值、采集时间', response: '接收状态', permission: '第三方系统', status: '可用' },
+      { feature: '接口日志', method: 'GET', path: '/api/api-logs', request: '客户端、时间范围', response: '调用日志列表', permission: '系统管理员', status: '可用' },
     ],
   },
   {
@@ -254,8 +254,8 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     name: '部署支撑',
     subsystem: '部署支撑子系统',
     description: '明确平台服务器、运行环境、部署拓扑、备份恢复和运行监控要求，保障系统可维护。',
-    roles: ['系统管理员', '后端开发人员', '运维人员'],
-    statuses: ['P2 预留', 'Mock 演示', '后端待接入'],
+    roles: ['系统管理员', '运维人员'],
+    statuses: ['运行监控', '备份恢复', '节点管理'],
     features: [
       { title: '服务器节点管理', description: '登记应用、数据库和文件服务节点。' },
       { title: '服务部署配置', description: '维护运行环境、端口和部署参数。' },
@@ -266,10 +266,10 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     flow: ['登记节点', '配置服务', '监控日志', '执行备份', '故障恢复'],
     tables: ['server_node', 'deploy_config', 'system_log', 'backup_record'],
     endpoints: [
-      { feature: '健康检查', method: 'GET', path: '/api/system/health', request: '无', response: '服务状态、版本', permission: '系统管理员', status: '后端待接入' },
-      { feature: '日志监控', method: 'GET', path: '/api/system/logs', request: '级别、服务名、时间范围', response: '日志列表', permission: '系统管理员', status: '后端待接入' },
-      { feature: '创建备份', method: 'POST', path: '/api/system/backups', request: '备份目标、策略', response: '备份编号、执行状态', permission: '运维人员', status: '后端待接入' },
-      { feature: '节点列表', method: 'GET', path: '/api/system/nodes', request: '环境、服务角色', response: '节点列表', permission: '系统管理员', status: '后端待接入' },
+      { feature: '健康检查', method: 'GET', path: '/api/system/health', request: '无', response: '服务状态、版本', permission: '系统管理员', status: '规划中' },
+      { feature: '日志监控', method: 'GET', path: '/api/system/logs', request: '级别、服务名、时间范围', response: '日志列表', permission: '系统管理员', status: '规划中' },
+      { feature: '创建备份', method: 'POST', path: '/api/system/backups', request: '备份目标、策略', response: '备份编号、执行状态', permission: '运维人员', status: '规划中' },
+      { feature: '节点列表', method: 'GET', path: '/api/system/nodes', request: '环境、服务角色', response: '节点列表', permission: '系统管理员', status: '规划中' },
     ],
   },
 ]
@@ -503,21 +503,25 @@ export const extensionApi = {
     const response = await http.post('/open/auth/token', payload)
     return unwrapApiResponse(response.data)
   },
-  async openLabs(): Promise<Record<string, unknown>[]> {
+  async openLabs(openToken?: string): Promise<Record<string, unknown>[]> {
     if (isMockMode('extensions')) {
       return extensionMock([
         { labCode: 'LAB-A302', labName: '软件工程实验室 A302', openStatus: '开放' },
         { labCode: 'LAB-B401', labName: '物联网综合实验室 B401', openStatus: '内部' },
       ])
     }
-    const response = await http.get('/open/labs')
+    const response = openToken
+      ? await http.get('/open/labs', { headers: { Authorization: `Bearer ${openToken}` } })
+      : await http.get('/open/labs')
     return unwrapApiResponse(response.data)
   },
-  async openIotReadings(payload: SensorReadingPayload): Promise<Record<string, unknown>> {
+  async openIotReadings(payload: SensorReadingPayload, openToken?: string): Promise<Record<string, unknown>> {
     if (isMockMode('extensions')) {
       return extensionMock({ accepted: true, deviceCode: payload.deviceCode ?? payload.deviceId, metric: payload.metric })
     }
-    const response = await http.post('/open/iot/readings', payload)
+    const response = openToken
+      ? await http.post('/open/iot/readings', payload, { headers: { Authorization: `Bearer ${openToken}` } })
+      : await http.post('/open/iot/readings', payload)
     return unwrapApiResponse(response.data)
   },
   async apiLogs(): Promise<ApiLog[]> {
@@ -525,6 +529,20 @@ export const extensionApi = {
       return extensionMock(extensionMockData.apiLogs)
     }
     const response = await http.get('/api-logs')
+    return unwrapApiResponse(response.data)
+  },
+  async apiClients(): Promise<ApiClient[]> {
+    if (isMockMode('extensions')) {
+      return extensionMock(extensionMockData.apiClients)
+    }
+    const response = await http.get('/api-clients')
+    return unwrapApiResponse(response.data)
+  },
+  async dataDictionaries(): Promise<DataDictionary[]> {
+    if (isMockMode('extensions')) {
+      return extensionMock(extensionMockData.dataDictionaries)
+    }
+    const response = await http.get('/data-dictionaries')
     return unwrapApiResponse(response.data)
   },
   async systemHealth(): Promise<Record<string, unknown>> {

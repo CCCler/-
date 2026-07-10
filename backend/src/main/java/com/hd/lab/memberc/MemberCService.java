@@ -18,10 +18,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 public class MemberCService {
@@ -169,6 +171,79 @@ public class MemberCService {
             return Map.of("id", keyHolder.getKey(), "alarmFlag", alarm, "mock", false);
         } catch (RuntimeException ex) {
             return Map.of("id", System.currentTimeMillis(), "alarmFlag", false, "mock", true);
+        }
+    }
+
+    public Map<String, Object> createOpenToken(MemberCRequests.OpenTokenRequest request) {
+        long startedAt = System.nanoTime();
+        Map<String, Object> client = null;
+        int statusCode = 200;
+        try {
+            client = jdbcTemplate.queryForMap("""
+                SELECT id, client_code, client_name
+                FROM api_client
+                WHERE client_code = ? AND client_secret = ? AND status = 'enabled' AND deleted = 0
+                """, request.clientId(), request.clientSecret());
+            String token = "open_" + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(UUID.randomUUID().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            LocalDateTime expiresAt = LocalDateTime.now().plusHours(2);
+            jdbcTemplate.update("""
+                INSERT INTO api_token (client_id, access_token, token_type, scope, expires_at, revoked, created_at)
+                VALUES (?, ?, 'Bearer', ?, ?, 0, NOW())
+                """, asLong(client.get("id")), token, "labs:read iot:write", Timestamp.valueOf(expiresAt));
+            return Map.of(
+                "accessToken", token,
+                "tokenType", "Bearer",
+                "expiresIn", 7200,
+                "scope", "labs:read iot:write"
+            );
+        } catch (EmptyResultDataAccessException ex) {
+            statusCode = 401;
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "clientId or clientSecret is invalid");
+        } finally {
+            writeApiLog(clientIdOf(client), "/api/open/auth/token", "POST", statusCode, startedAt);
+        }
+    }
+
+    public List<Map<String, Object>> openLabs(String authorization) {
+        long startedAt = System.nanoTime();
+        Long clientId = resolveOpenClientId(authorization);
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT r.id, r.room_code AS lab_code, r.name AS lab_name, r.location,
+                       r.capacity, r.risk_level, r.open_status
+                FROM lab_room r
+                WHERE r.deleted = 0
+                ORDER BY r.room_code
+                """);
+            List<Map<String, Object>> labs = new ArrayList<>();
+            for (Map<String, Object> row : camelizeList(rows)) {
+                Map<String, Object> lab = new LinkedHashMap<>(row);
+                lab.put("openStatusText", dictionaryLabel("room_status", String.valueOf(row.get("openStatus"))));
+                labs.add(lab);
+            }
+            return labs;
+        } finally {
+            writeApiLog(clientId, "/api/open/labs", "GET", 200, startedAt);
+        }
+    }
+
+    @Transactional
+    public Map<String, Object> createOpenIotReading(MemberCRequests.SensorReadingRequest request, String authorization) {
+        long startedAt = System.nanoTime();
+        Long clientId = resolveOpenClientId(authorization);
+        int statusCode = 200;
+        try {
+            Map<String, Object> result = new LinkedHashMap<>(createIotReading(request));
+            result.put("accepted", true);
+            result.put("deviceCode", request.deviceCode());
+            result.put("metric", request.metric());
+            return result;
+        } catch (RuntimeException ex) {
+            statusCode = 500;
+            throw ex;
+        } finally {
+            writeApiLog(clientId, "/api/open/iot/readings", "POST", statusCode, startedAt);
         }
     }
 
@@ -701,6 +776,48 @@ public class MemberCService {
         } catch (EmptyResultDataAccessException ex) {
             return null;
         }
+    }
+
+    private Long resolveOpenClientId(String authorization) {
+        if (!hasText(authorization) || !authorization.startsWith("Bearer ")) {
+            return null;
+        }
+        String token = authorization.substring("Bearer ".length()).trim();
+        if (!token.startsWith("open_")) {
+            return null;
+        }
+        return queryLong("""
+            SELECT client_id
+            FROM api_token
+            WHERE access_token = ? AND revoked = 0 AND expires_at > NOW()
+            ORDER BY id DESC LIMIT 1
+            """, token);
+    }
+
+    private String dictionaryLabel(String dictType, String dictCode) {
+        try {
+            String label = jdbcTemplate.queryForObject("""
+                SELECT dict_label
+                FROM data_dictionary
+                WHERE dict_type = ? AND dict_code = ? AND enabled = 1
+                LIMIT 1
+                """, String.class, dictType, dictCode);
+            return label == null ? dictCode : label;
+        } catch (EmptyResultDataAccessException ex) {
+            return dictCode;
+        }
+    }
+
+    private void writeApiLog(Long clientId, String path, String method, int statusCode, long startedAt) {
+        int costMs = (int) Math.max(1, (System.nanoTime() - startedAt) / 1_000_000);
+        jdbcTemplate.update("""
+            INSERT INTO api_log (client_id, path, method, status_code, cost_ms, created_at)
+            VALUES (?, ?, ?, ?, ?, NOW())
+            """, clientId, path, method, statusCode, costMs);
+    }
+
+    private Long clientIdOf(Map<String, Object> client) {
+        return client == null ? null : asLong(client.get("id"));
     }
 
     private boolean isAlarm(Long roomId, String metric, BigDecimal value) {

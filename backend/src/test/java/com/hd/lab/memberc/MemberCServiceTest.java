@@ -6,12 +6,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -91,6 +93,72 @@ class MemberCServiceTest {
             eq("export"),
             eq(3L),
             any(String.class)
+        );
+    }
+
+    @Test
+    void creatingOpenTokenStoresTokenAndWritesApiLog() {
+        Map<String, Object> client = new LinkedHashMap<>();
+        client.put("id", 1L);
+        client.put("client_code", "iot-simulator");
+        client.put("client_name", "IoT模拟器");
+
+        when(jdbcTemplate.queryForMap(anyString(), eq("iot-simulator"), eq("open-api-demo-secret"))).thenReturn(client);
+        when(jdbcTemplate.update(anyString(), any(Object[].class))).thenReturn(1);
+
+        Map<String, Object> result = service.createOpenToken(
+            new MemberCRequests.OpenTokenRequest("iot-simulator", "open-api-demo-secret")
+        );
+
+        assertThat(result).containsEntry("tokenType", "Bearer")
+            .containsEntry("expiresIn", 7200)
+            .containsEntry("scope", "labs:read iot:write");
+        assertThat(result.get("accessToken")).asString().startsWith("open_");
+        verify(jdbcTemplate).update(
+            anyString(),
+            eq(1L),
+            any(String.class),
+            eq("labs:read iot:write"),
+            any(Timestamp.class)
+        );
+        verify(jdbcTemplate).update(
+            anyString(),
+            eq(1L),
+            eq("/api/open/auth/token"),
+            eq("POST"),
+            eq(200),
+            any(Integer.class)
+        );
+    }
+
+    @Test
+    void openLabsReturnsLabRowsAndWritesApiLog() {
+        Map<String, Object> room = new LinkedHashMap<>();
+        room.put("id", 2L);
+        room.put("lab_code", "LAB-A302");
+        room.put("lab_name", "软件工程实验室 A302");
+        room.put("location", "A栋3楼");
+        room.put("capacity", 48);
+        room.put("risk_level", "normal");
+        room.put("open_status", "open");
+
+        when(jdbcTemplate.queryForList(anyString())).thenReturn(List.of(room));
+        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), eq("room_status"), eq("open"))).thenReturn("开放");
+        when(jdbcTemplate.update(anyString(), any(Object[].class))).thenReturn(1);
+
+        List<Map<String, Object>> result = service.openLabs(null);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0)).containsEntry("labCode", "LAB-A302")
+            .containsEntry("labName", "软件工程实验室 A302")
+            .containsEntry("openStatusText", "开放");
+        verify(jdbcTemplate).update(
+            anyString(),
+            eq(null),
+            eq("/api/open/labs"),
+            eq("GET"),
+            eq(200),
+            any(Integer.class)
         );
     }
 

@@ -2,6 +2,7 @@
 node_modules/
 dist/
 target/
+.m2/
 *.log
 .env.local
 .env.*.local
