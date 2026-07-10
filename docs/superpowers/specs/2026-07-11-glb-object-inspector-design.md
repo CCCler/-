@@ -2,13 +2,13 @@
 
 ## Goal
 
-Add a developer-facing export tool to the 3D panorama page that identifies named model objects after the cached GLB has been cloned and the clone has been added to the rendered Three.js scene. The exported `glb_object_list.json` will support later manual mapping from panorama hotspots to GLB object names.
+Add a developer-only local export script that identifies named model objects from the panorama GLB and writes `frontend/public/models/glb_object_list.json`. The generated file will support later manual mapping from panorama hotspots to GLB object names, but no inspector control or export behavior is exposed to application users.
 
 ## Scan Target and Timing
 
-The existing loader caches the original `gltf.scene` and `rebuildLabScene()` creates the displayed instance with `SkeletonUtils.clone(laboratory)`. Inspection must run against `laboratoryRoot`, not the cached original.
+The script reads `frontend/public/models/lab.glb` from disk and parses it with Three.js `GLTFLoader`. To reproduce the page's relevant object lifecycle, it clones the parsed scene with `SkeletonUtils.clone`, adds that clone to a new Three.js `Scene`, updates world matrices, and inspects the final clone rather than the parsed source scene.
 
-After `threeScene.add(laboratoryRoot)`, update the clone's world matrices and traverse that clone subtree. Starting at the clone root prevents the export from including the panorama page's ambient light, directional light, camera, or outer Three.js scene.
+Starting traversal at the clone root prevents the export from including the script's outer Scene or any non-model page objects.
 
 ## Object Filtering
 
@@ -36,25 +36,24 @@ World position comes from `object.getWorldPosition()`. Bounding-box size comes f
 
 ## Components
 
-Create a focused TypeScript utility module beside the panorama page. It accepts the final clone root and returns typed serializable records. This keeps traversal and geometry calculations independently testable.
+Create a Node-compatible development script under `frontend/scripts`. It owns GLB file parsing, cloning, inspection, serialization, and file writing. Add an npm script so the export can be regenerated explicitly from the frontend directory.
 
-`PanoramaExplorer.vue` stores the latest inspection result immediately after adding the clone. A visible `Export GLB Object JSON` button remains disabled until scan results exist. Clicking it serializes the records with indentation, creates a JSON `Blob`, and downloads `glb_object_list.json` through a temporary object URL. The URL and temporary anchor are cleaned up after the download is triggered.
+Running the command writes formatted JSON directly to `frontend/public/models/glb_object_list.json`. It replaces the previous generated file atomically enough for local development by completing parsing and inspection before writing the final JSON content.
 
-The tool does not rely on console output and does not automatically download during page load, avoiding repeated downloads when the scene reloads.
+Remove the inspector import, scan state, Blob download function, and export button from `PanoramaExplorer.vue`. The normal page continues loading and rendering the GLB without developer-only UI.
 
 ## Error and Empty States
 
-Clear prior scan results before rebuilding a scene. If GLB loading fails, the existing model error path remains responsible for user feedback and export stays disabled. If a valid GLB contains no named Mesh or Group objects, keep an empty result and disable export.
+If the GLB cannot be read or parsed, the command exits unsuccessfully and does not modify database data. A valid GLB with no named Mesh or Group objects produces an empty JSON array.
 
 ## Testing
 
 Follow test-first development:
 
-1. Add utility tests with a transformed hierarchy containing named Mesh and Group nodes plus excluded Scene, Camera, Light, and unnamed nodes.
-2. Verify the tests fail because the inspector utility does not exist.
-3. Implement traversal, world-position extraction, and bounding-box sizing.
-4. Add a page test proving inspection receives the cloned object after it is added and that the export control becomes available.
-5. Run focused tests, the complete frontend suite, and the production TypeScript build.
+1. Retain the traversal test with a transformed hierarchy containing named Mesh and Group nodes plus excluded Scene, Camera, Light, and unnamed nodes.
+2. Add a script-level test or command verification that parses the real `lab.glb`, clones it, and writes the expected JSON file.
+3. Run the export command and validate that every record has the required name, type, position, and bounding-box structure.
+4. Run the complete frontend suite and production TypeScript build after removing the page integration.
 
 ## Scope Boundaries
 
@@ -62,4 +61,5 @@ Follow test-first development:
 - Do not call a backend write API.
 - Do not implement hotspot-to-object matching.
 - Do not change camera position, camera target, controls, raycasting, or animation.
-- Do not inspect only the cached original GLB scene.
+- Do not expose GLB inspection or export controls in the user interface.
+- Do not inspect only the parsed original GLB scene; inspect the clone after it has been added to a Scene.
