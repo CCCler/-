@@ -323,15 +323,16 @@ async function loadMaterialOptions() {
   }
 }
 
-async function load() {
+async function load(targetPage = page.value.page || 1) {
   const requestId = ++loadRequestId
   const requestedModule = moduleName.value
+  const requestedPage = Math.max(Number(targetPage) || 1, 1)
   loading.value = true
   try {
     const nextPage = await businessApi.list(requestedModule, {
       keyword: query.keyword,
       status: query.status,
-      page: 1,
+      page: requestedPage,
       size: 10,
     })
     if (requestId === loadRequestId && requestedModule === moduleName.value) {
@@ -344,10 +345,18 @@ async function load() {
   }
 }
 
+function search() {
+  load(1)
+}
+
 function reset() {
   query.keyword = ''
   query.status = ''
-  load()
+  load(1)
+}
+
+function handlePageChange(nextPage: number) {
+  load(nextPage)
 }
 
 function resetForms() {
@@ -689,10 +698,10 @@ watch(
 watch(moduleName, () => {
   page.value = { records: [], total: 0, page: 1, size: 10 }
   currentRow.value = null
-  reset()
+  search()
 })
 
-load()
+load(1)
 </script>
 
 <template>
@@ -707,7 +716,7 @@ load()
       </PermissionButton>
     </div>
 
-    <SearchPanel @search="load" @reset="reset">
+    <SearchPanel @search="search" @reset="reset">
       <el-form-item label="关键词">
         <el-input v-model="query.keyword" placeholder="编号 / 名称 / 负责人" />
       </el-form-item>
@@ -782,6 +791,18 @@ load()
           </template>
         </el-table-column>
       </el-table>
+      <div class="business-pagination">
+        <span class="business-pagination__total">共 {{ page.total }} 条</span>
+        <el-pagination
+          background
+          layout="prev, pager, next, jumper"
+          :current-page="page.page"
+          :page-size="10"
+          :total="page.total"
+          :hide-on-single-page="false"
+          @current-change="handlePageChange"
+        />
+      </div>
     </el-card>
 
     <el-drawer v-model="detailVisible" :title="detailTitle" size="420px">
@@ -856,8 +877,9 @@ load()
           <el-form-item label="实验室">
             <el-select
               v-model="reservationForm.roomId"
-              class="reservation-room-select"
+              class="reservation-room-select lab-glass-select"
               placeholder="请选择实验室"
+              popper-class="lab-glass-select-popper"
               :loading="roomOptionsLoading"
               style="width: 100%"
             >
@@ -955,8 +977,9 @@ load()
           <el-form-item label="耗材ID">
             <el-select
               v-model="materialForm.materialId"
-              class="material-item-select"
+              class="material-item-select lab-glass-select"
               placeholder="请选择耗材"
+              popper-class="lab-glass-select-popper"
               :loading="materialOptionsLoading"
               style="width: 100%"
             >

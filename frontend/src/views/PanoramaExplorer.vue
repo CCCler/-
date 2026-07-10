@@ -246,7 +246,13 @@ onBeforeUnmount(() => {
         <p>{{ selectedScene?.sceneName ?? '加载实验室场景' }}</p>
       </div>
       <div class="panorama-actions">
-        <el-select v-model="selectedSceneId" class="scene-select" data-test="scene-select" :disabled="loading">
+        <el-select
+          v-model="selectedSceneId"
+          class="scene-select lab-glass-select"
+          data-test="scene-select"
+          popper-class="lab-glass-select-popper"
+          :disabled="loading"
+        >
           <el-option v-for="item in scenes" :key="item.id" :label="item.sceneName" :value="item.id" />
         </el-select>
         <el-button :loading="loading" @click="loadScenes">刷新</el-button>
@@ -273,7 +279,7 @@ onBeforeUnmount(() => {
           <select
             id="hotspot-select"
             v-model.number="selectedHotspotId"
-            class="hotspot-select"
+            class="hotspot-select lab-glass-native-select"
             data-test="hotspot-select"
             :disabled="sceneHotspots.length === 0"
           >
@@ -407,11 +413,6 @@ onBeforeUnmount(() => {
 .hotspot-select {
   width: 100%;
   min-height: 38px;
-  padding: 0 10px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 7px;
-  color: var(--el-text-color-primary);
-  background: var(--el-fill-color-blank);
 }
 
 .device-card {

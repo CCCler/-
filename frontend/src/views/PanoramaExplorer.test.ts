@@ -180,7 +180,9 @@ describe('PanoramaExplorer', () => {
     await flushPromises()
 
     expect(wrapper.findAll('.hotspot-item')).toHaveLength(0)
+    expect(wrapper.find('[data-test="scene-select"]').classes()).toContain('lab-glass-select')
     expect(wrapper.find('[data-test="hotspot-select"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="hotspot-select"]').classes()).toContain('lab-glass-native-select')
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('化学通风柜01')
     expect(wrapper.get('[data-test="device-card"]').text()).not.toContain('实验室排风扇')
 
