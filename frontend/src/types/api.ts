@@ -359,6 +359,12 @@ export interface ResearchProject {
   status: string
 }
 
+export interface ResearchProjectOption {
+  id: number
+  projectNo: string
+  projectName: string
+}
+
 export interface ResearchProjectCreatePayload {
   projectName: string
   leaderId?: number
@@ -376,6 +382,7 @@ export interface ResearchActivity {
   status: string
   scheduledAt: string
   endedAt?: string
+  createdAt?: string
   approver?: string
   approvedAt?: string
   approveComment?: string

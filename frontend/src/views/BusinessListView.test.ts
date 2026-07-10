@@ -313,15 +313,16 @@ describe('BusinessListView', () => {
   })
 
   it('disables occupied room reservation slots', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 6, 10, 7, 0, 0))
     if (routeState.current) {
       routeState.current.meta.title = 'Rooms'
       routeState.current.meta.module = 'rooms'
     }
-    const tomorrow = new Date()
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    const year = tomorrow.getFullYear()
-    const month = String(tomorrow.getMonth() + 1).padStart(2, '0')
-    const day = String(tomorrow.getDate()).padStart(2, '0')
+    const selectedDate = new Date()
+    const year = selectedDate.getFullYear()
+    const month = String(selectedDate.getMonth() + 1).padStart(2, '0')
+    const day = String(selectedDate.getDate()).padStart(2, '0')
     apiMocks.list.mockImplementation((module: string) => {
       if (module === 'rooms') return Promise.resolve(makeRoomPage())
       return Promise.resolve(makePage('open'))
@@ -350,7 +351,7 @@ describe('BusinessListView', () => {
     await wrapper.find('.create-button').trigger('click')
     await flushPromises()
 
-    const firstSlot = wrapper.findAll('.reservation-slot-button')[0]
+    const firstSlot = wrapper.find('.room-reservation-slot-group').findAll('.reservation-slot-button')[0]
     expect(firstSlot.attributes('disabled')).toBeDefined()
     expect(firstSlot.text()).toContain('已约满')
   })

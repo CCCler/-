@@ -3,15 +3,23 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { extensionApi } from '../api/modules'
 import { useAuthStore } from '../stores/auth'
-import type { ResearchActivity, ResearchMinutes, ResearchOutput, ResearchProject } from '../types/api'
+import type { ResearchActivity, ResearchMinutes, ResearchOutput, ResearchProject, ResearchProjectOption } from '../types/api'
 
 type ResearchView = 'projects' | 'activities' | 'minutes' | 'outputs'
+
+const researchViews: Array<{ name: ResearchView; label: string; userTypes: string[] }> = [
+  { name: 'projects', label: '项目台账', userTypes: ['admin', 'leader', 'teacher', 'researcher'] },
+  { name: 'activities', label: '活动申请', userTypes: ['admin', 'leader', 'manager', 'teacher', 'researcher'] },
+  { name: 'minutes', label: '会议纪要', userTypes: ['admin', 'leader', 'teacher', 'researcher'] },
+  { name: 'outputs', label: '成果归档', userTypes: ['admin', 'leader', 'teacher', 'researcher'] },
+]
 
 const auth = useAuthStore()
 const activeView = ref<ResearchView>('projects')
 const loading = ref(false)
 const actionLoading = ref(false)
 const projects = ref<ResearchProject[]>([])
+const projectOptions = ref<ResearchProjectOption[]>([])
 const activities = ref<ResearchActivity[]>([])
 const minutes = ref<ResearchMinutes[]>([])
 const outputs = ref<ResearchOutput[]>([])
@@ -29,7 +37,10 @@ const minutesForm = reactive({ activityId: undefined as number | undefined, titl
 const outputForm = reactive({ projectId: undefined as number | undefined, title: '', outputType: 'report', fileId: undefined as number | undefined, status: 'archived' })
 const approvalForm = reactive({ comment: '' })
 
+const visibleViews = computed(() => researchViews.filter((view) => view.userTypes.includes(auth.user?.userType ?? '')))
+const canAccess = (view: ResearchView) => visibleViews.value.some((item) => item.name === view)
 const canApprove = computed(() => ['leader', 'manager', 'admin'].includes(auth.user?.userType ?? ''))
+const activityProjects = computed(() => projects.value.length > 0 ? projects.value : projectOptions.value)
 const minutesActivities = computed(() => activities.value.filter((item) => ['approved', 'archived'].includes(item.status)))
 
 const statusText: Record<string, string> = {
@@ -53,21 +64,61 @@ function statusType(status: string) {
 }
 
 async function load() {
+  const firstVisibleView = visibleViews.value[0]
+  if (!firstVisibleView) return
+  if (!canAccess(activeView.value)) activeView.value = firstVisibleView.name
   loading.value = true
   try {
-    const [projectData, activityData, minutesData, outputData] = await Promise.all([
-      extensionApi.researchProjects(),
-      extensionApi.researchActivities(),
-      extensionApi.researchMinutes(),
-      extensionApi.researchOutputs(),
-    ])
-    projects.value = projectData
-    activities.value = activityData
-    minutes.value = minutesData
-    outputs.value = outputData
+    const requests: Array<Promise<void>> = []
+    if (canAccess('projects')) requests.push(refreshProjects())
+    if (canAccess('activities')) {
+      requests.push(refreshActivities())
+      if (!canAccess('projects')) requests.push(refreshProjectOptions())
+    }
+    if (canAccess('minutes')) requests.push(refreshMinutes())
+    if (canAccess('outputs')) requests.push(refreshOutputs())
+    const results = await Promise.allSettled(requests)
+    if (results.some((result) => result.status === 'rejected')) {
+      ElMessage.warning('部分科研数据加载失败，请稍后刷新')
+    }
   } finally {
     loading.value = false
   }
+}
+
+async function refreshProjects() {
+  projects.value = await extensionApi.researchProjects()
+}
+
+async function refreshProjectOptions() {
+  projectOptions.value = await extensionApi.researchProjectOptions()
+}
+
+async function refreshActivities() {
+  activities.value = await extensionApi.researchActivities()
+}
+
+async function refreshMinutes() {
+  minutes.value = await extensionApi.researchMinutes()
+}
+
+async function refreshOutputs() {
+  outputs.value = await extensionApi.researchOutputs()
+}
+
+async function syncCurrentList(refresh: () => Promise<void>, warning: string) {
+  try {
+    await refresh()
+  } catch {
+    ElMessage.warning(warning)
+  }
+}
+
+function showSubmitError(error: unknown, action: string) {
+  const detail = error instanceof Error && error.message && !error.message.startsWith('Request failed')
+    ? `：${error.message}`
+    : ''
+  ElMessage.error(`${action}失败${detail}，请检查填写内容或稍后重试`)
 }
 
 function resetProject() {
@@ -101,11 +152,14 @@ async function submitProject() {
   if (!projectForm.projectName.trim()) return ElMessage.warning('请填写项目名称')
   actionLoading.value = true
   try {
-    await extensionApi.createResearchProject({ ...projectForm, projectName: projectForm.projectName.trim() })
+    const project = await extensionApi.createResearchProject({ ...projectForm, projectName: projectForm.projectName.trim() })
+    projects.value = [project, ...projects.value.filter((item) => item.id !== project.id)]
     ElMessage.success('项目已建档')
     projectVisible.value = false
     resetProject()
-    await load()
+    await syncCurrentList(refreshProjects, '项目已建档，列表同步失败，请稍后刷新')
+  } catch (error) {
+    showSubmitError(error, '项目建档')
   } finally {
     actionLoading.value = false
   }
@@ -117,11 +171,15 @@ async function submitActivity() {
   }
   actionLoading.value = true
   try {
-    await extensionApi.createResearchActivity({ ...activityForm, projectId: activityForm.projectId, activityName: activityForm.activityName.trim() })
+    const activity = await extensionApi.createResearchActivity({ ...activityForm, projectId: activityForm.projectId, activityName: activityForm.activityName.trim() })
+    activities.value = [activity, ...activities.value.filter((item) => item.id !== activity.id)]
+    activeView.value = 'activities'
     ElMessage.success('活动申请已提交')
     activityVisible.value = false
     resetActivity()
-    await load()
+    await syncCurrentList(refreshActivities, '申请已提交，列表同步失败，请稍后刷新')
+  } catch (error) {
+    showSubmitError(error, '活动申请')
   } finally {
     actionLoading.value = false
   }
@@ -140,7 +198,9 @@ async function submitApproval(status: 'approved' | 'rejected') {
     await extensionApi.approveResearchActivity(selectedActivity.value.id, { status, comment: approvalForm.comment })
     ElMessage.success(status === 'approved' ? '活动已通过审批' : '活动已驳回')
     approvalVisible.value = false
-    await load()
+    await syncCurrentList(refreshActivities, '审批已完成，列表同步失败，请稍后刷新')
+  } catch (error) {
+    showSubmitError(error, '活动审批')
   } finally {
     actionLoading.value = false
   }
@@ -152,11 +212,14 @@ async function submitMinutes() {
   }
   actionLoading.value = true
   try {
-    await extensionApi.createResearchMinutes({ ...minutesForm, activityId: minutesForm.activityId, title: minutesForm.title.trim(), content: minutesForm.content.trim() })
+    const record = await extensionApi.createResearchMinutes({ ...minutesForm, activityId: minutesForm.activityId, title: minutesForm.title.trim(), content: minutesForm.content.trim() })
+    minutes.value = [record, ...minutes.value.filter((item) => item.id !== record.id)]
     ElMessage.success('会议纪要已记录')
     minutesVisible.value = false
     resetMinutes()
-    await load()
+    await syncCurrentList(refreshMinutes, '纪要已保存，列表同步失败，请稍后刷新')
+  } catch (error) {
+    showSubmitError(error, '会议纪要保存')
   } finally {
     actionLoading.value = false
   }
@@ -166,11 +229,14 @@ async function submitOutput() {
   if (!outputForm.projectId || !outputForm.title.trim()) return ElMessage.warning('请完整填写成果信息')
   actionLoading.value = true
   try {
-    await extensionApi.createResearchOutput({ ...outputForm, projectId: outputForm.projectId, title: outputForm.title.trim() })
+    const output = await extensionApi.createResearchOutput({ ...outputForm, projectId: outputForm.projectId, title: outputForm.title.trim() })
+    outputs.value = [output, ...outputs.value.filter((item) => item.id !== output.id)]
     ElMessage.success('成果已归档')
     outputVisible.value = false
     resetOutput()
-    await load()
+    await syncCurrentList(refreshOutputs, '成果已归档，列表同步失败，请稍后刷新')
+  } catch (error) {
+    showSubmitError(error, '成果归档')
   } finally {
     actionLoading.value = false
   }
@@ -182,19 +248,18 @@ onMounted(load)
 <template>
   <section class="research-workspace" v-loading="loading">
     <div class="research-toolbar">
-      <el-tabs v-model="activeView" class="research-tabs">
-        <el-tab-pane label="项目台账" name="projects" />
-        <el-tab-pane label="活动申请" name="activities" />
-        <el-tab-pane label="会议纪要" name="minutes" />
-        <el-tab-pane label="成果归档" name="outputs" />
+      <el-tabs v-if="visibleViews.length" v-model="activeView" class="research-tabs">
+        <el-tab-pane v-for="view in visibleViews" :key="view.name" :label="view.label" :name="view.name" />
       </el-tabs>
-      <el-button v-if="activeView === 'projects'" type="primary" @click="resetProject(); projectVisible = true">新建项目</el-button>
-      <el-button v-else-if="activeView === 'activities'" type="primary" @click="resetActivity(); activityVisible = true">申请活动</el-button>
-      <el-button v-else-if="activeView === 'minutes'" type="primary" @click="resetMinutes(); minutesVisible = true">记录纪要</el-button>
-      <el-button v-else type="primary" @click="resetOutput(); outputVisible = true">成果归档</el-button>
+      <el-button v-if="canAccess('projects') && activeView === 'projects'" type="primary" @click="resetProject(); projectVisible = true">新建项目</el-button>
+      <el-button v-else-if="canAccess('activities') && activeView === 'activities'" type="primary" @click="resetActivity(); activityVisible = true">申请活动</el-button>
+      <el-button v-else-if="canAccess('minutes') && activeView === 'minutes'" type="primary" @click="resetMinutes(); minutesVisible = true">记录纪要</el-button>
+      <el-button v-else-if="canAccess('outputs') && activeView === 'outputs'" type="primary" @click="resetOutput(); outputVisible = true">成果归档</el-button>
     </div>
 
-    <el-table v-if="activeView === 'projects'" :data="projects" border>
+    <el-empty v-if="!visibleViews.length" description="当前身份暂无科研功能权限" />
+
+    <el-table v-else-if="activeView === 'projects'" :data="projects" border>
       <el-table-column prop="projectNo" label="项目编号" min-width="180" />
       <el-table-column prop="projectName" label="项目名称" min-width="220" />
       <el-table-column prop="leader" label="负责人" min-width="120" />
@@ -237,7 +302,7 @@ onMounted(load)
     </el-dialog>
 
     <el-dialog v-model="activityVisible" title="科研活动申请" width="560px">
-      <el-form label-position="top"><el-form-item label="所属项目" required><el-select v-model="activityForm.projectId" class="full-width"><el-option v-for="project in projects" :key="project.id" :label="`${project.projectNo} · ${project.projectName}`" :value="project.id" /></el-select></el-form-item><el-form-item label="活动名称" required><el-input v-model="activityForm.activityName" /></el-form-item><el-form-item label="活动时间" required><el-date-picker v-model="activityForm.startTime" value-format="YYYY-MM-DD HH:mm:ss" type="datetime" placeholder="开始时间" /><span class="date-divider">至</span><el-date-picker v-model="activityForm.endTime" value-format="YYYY-MM-DD HH:mm:ss" type="datetime" placeholder="结束时间" /></el-form-item><el-form-item label="资源占用"><div class="resource-input"><el-input v-model="resourceInput" placeholder="例如 LAB-A302" @keyup.enter="addResource" /><el-button @click="addResource">添加</el-button></div><div class="resource-tags"><el-tag v-for="resource in activityForm.resources" :key="resource" closable @close="removeResource(resource)">{{ resource }}</el-tag></div></el-form-item></el-form>
+      <el-form label-position="top"><el-form-item label="所属项目" required><el-select v-model="activityForm.projectId" class="full-width"><el-option v-for="project in activityProjects" :key="project.id" :label="`${project.projectNo} · ${project.projectName}`" :value="project.id" /></el-select></el-form-item><el-form-item label="活动名称" required><el-input v-model="activityForm.activityName" /></el-form-item><el-form-item label="活动时间" required><el-date-picker v-model="activityForm.startTime" value-format="YYYY-MM-DD HH:mm:ss" type="datetime" placeholder="开始时间" /><span class="date-divider">至</span><el-date-picker v-model="activityForm.endTime" value-format="YYYY-MM-DD HH:mm:ss" type="datetime" placeholder="结束时间" /></el-form-item><el-form-item label="资源占用"><div class="resource-input"><el-input v-model="resourceInput" placeholder="例如 LAB-A302" @keyup.enter="addResource" /><el-button @click="addResource">添加</el-button></div><div class="resource-tags"><el-tag v-for="resource in activityForm.resources" :key="resource" closable @close="removeResource(resource)">{{ resource }}</el-tag></div></el-form-item></el-form>
       <template #footer><el-button @click="activityVisible = false">取消</el-button><el-button type="primary" :loading="actionLoading" @click="submitActivity">提交申请</el-button></template>
     </el-dialog>
 
