@@ -11,6 +11,9 @@ vi.mock('axios', () => ({
         request: {
           use: vi.fn(),
         },
+        response: {
+          use: vi.fn(),
+        },
       },
     })),
   },

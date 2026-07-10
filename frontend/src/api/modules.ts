@@ -632,6 +632,10 @@ export const businessApi = {
     const response = await http.get(endpoint, { params })
     return unwrapApiResponse(response.data)
   },
+  async roomCalendar(id: number): Promise<Record<string, unknown>[]> {
+    const response = await http.get(`/rooms/${id}/calendar`)
+    return unwrapApiResponse(response.data)
+  },
   async approve(module: 'equipment' | 'rooms', id: number, payload: ApprovalPayload): Promise<Record<string, unknown>> {
     const endpoint = module === 'equipment' ? `/equipment/borrow/${id}/approve` : `/reservations/${id}/approve`
     const response = await http.put(endpoint, payload)

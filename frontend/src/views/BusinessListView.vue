@@ -3,10 +3,12 @@ import * as Icons from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { ApiBusinessError } from '../api/client'
 import { businessApi, memberCApi } from '../api/modules'
 import PermissionButton from '../components/PermissionButton.vue'
 import SearchPanel from '../components/SearchPanel.vue'
 import StatusTag from '../components/StatusTag.vue'
+import { useAuthStore } from '../stores/auth'
 import type { BusinessRecord, PageResult } from '../types/api'
 import {
   buildReservationRange,
@@ -19,6 +21,7 @@ type BusinessModule = 'equipment' | 'rooms' | 'safety' | 'materials'
 type ManagedModule = 'equipment' | 'rooms'
 
 const route = useRoute()
+const auth = useAuthStore()
 const currentYear = new Date().getFullYear()
 const initialMonth = new Date().getMonth() + 1
 const initialDay = new Date().getDate()
@@ -28,8 +31,20 @@ const page = ref<PageResult<BusinessRecord>>({ records: [], total: 0, page: 1, s
 let loadRequestId = 0
 const moduleName = computed(() => (route.meta.module as BusinessModule | undefined) ?? 'equipment')
 const isManagedModule = computed(() => moduleName.value === 'equipment' || moduleName.value === 'rooms')
-const isApprovalModule = computed(() => isManagedModule.value || moduleName.value === 'materials')
 const managedModule = computed(() => moduleName.value as ManagedModule)
+const userType = computed(() => auth.user?.userType ?? 'admin')
+const canRequestResource = computed(() => ['admin', 'manager', 'teacher', 'student', 'researcher'].includes(userType.value))
+const canManageEquipment = computed(() => ['admin', 'manager'].includes(userType.value))
+const canManageSafety = computed(() => ['admin', 'manager', 'safety'].includes(userType.value))
+const canApproveCurrent = computed(() => {
+  if (moduleName.value === 'equipment' || moduleName.value === 'rooms') return canManageEquipment.value
+  if (moduleName.value === 'materials') return ['admin', 'manager', 'safety'].includes(userType.value)
+  return false
+})
+const canCreateCurrent = computed(() => {
+  if (moduleName.value === 'safety') return canManageSafety.value
+  return canRequestResource.value
+})
 
 const query = reactive({ keyword: '', status: '' })
 const detailVisible = ref(false)
@@ -43,6 +58,8 @@ const pendingApprovals = ref<BusinessRecord[]>([])
 const selectedApprovalId = ref<number>()
 const roomOptions = ref<BusinessRecord[]>([])
 const roomOptionsLoading = ref(false)
+const roomCalendar = ref<Record<string, unknown>[]>([])
+const roomCalendarLoading = ref(false)
 const materialOptions = ref<BusinessRecord[]>([])
 const materialOptionsLoading = ref(false)
 
@@ -53,10 +70,11 @@ const borrowForm = reactive({
 })
 
 const reservationForm = reactive({
+  roomId: 0,
   month: initialMonth,
   day: initialDay,
   slotIndex: 0,
-  purpose: '',
+  purpose: '课程实验预约',
   participantCount: 1,
 })
 
@@ -125,9 +143,106 @@ const approvalTitle = computed(() => {
 const reservationMonthOptions = computed(() => getReservationMonthOptions())
 const reservationDayOptions = computed(() => getReservationDayOptions(currentYear, reservationForm.month))
 const selectedReservationSlot = computed(() => reservationTimeSlots[reservationForm.slotIndex])
+const unavailableReservationSlotIndexes = computed(() => {
+  if (moduleName.value !== 'rooms') return new Set<number>()
+  const unavailable = new Set<number>()
+  reservationTimeSlots.forEach((slot, index) => {
+    const range = buildReservationRange(currentYear, reservationForm.month, reservationForm.day, slot)
+    if (roomCalendar.value.some((reservation) => reservationConflicts(reservation, range.startTime, range.endTime))) {
+      unavailable.add(index)
+    }
+  })
+  return unavailable
+})
+const detailItems = computed(() =>
+  Object.entries(detail.value)
+    .filter(([, value]) => value !== undefined && value !== null && value !== '')
+    .map(([key, value]) => ({
+      key,
+      label: detailLabel(key),
+      value: formatDetailValue(value),
+    })),
+)
 
 function businessRowKey(row: BusinessRecord) {
   return `${moduleName.value}:${row.id}:${row.code}`
+}
+
+function toTime(value: unknown) {
+  if (!value) return Number.NaN
+  return new Date(String(value).replace(' ', 'T')).getTime()
+}
+
+function reservationConflicts(reservation: Record<string, unknown>, startTime: string, endTime: string) {
+  const status = String(reservation.status ?? '')
+  if (status && !['pending', 'approved'].includes(status)) return false
+  const reservationStart = toTime(reservation.startTime)
+  const reservationEnd = toTime(reservation.endTime)
+  const requestStart = toTime(startTime)
+  const requestEnd = toTime(endTime)
+  if ([reservationStart, reservationEnd, requestStart, requestEnd].some(Number.isNaN)) return false
+  return reservationStart < requestEnd && reservationEnd > requestStart
+}
+
+function isReservationSlotUnavailable(index: number) {
+  return unavailableReservationSlotIndexes.value.has(index)
+}
+
+function detailLabel(key: string) {
+  const labels: Record<string, string> = {
+    code: '编号',
+    name: '名称',
+    status: '状态',
+    owner: '负责人',
+    managerName: '负责人',
+    roomName: '实验室',
+    roomCode: '实验室编号',
+    purpose: '用途',
+    startTime: '开始时间',
+    endTime: '结束时间',
+    participantCount: '人数',
+    updatedAt: '更新时间',
+    createdAt: '创建时间',
+    latestReservationSummary: '最新预约',
+    latestReservationNo: '预约编号',
+    latestReservationStatus: '预约状态',
+    schedules: '课程安排',
+    stations: '工位',
+    reservations: '预约记录',
+  }
+  return labels[key] ?? key
+}
+
+function formatDetailValue(value: unknown): string {
+  if (Array.isArray(value)) {
+    if (!value.length) return '暂无'
+    return value
+      .map((item) => {
+        if (typeof item !== 'object' || item === null) return String(item)
+        const record = item as Record<string, unknown>
+        return String(record.name ?? record.title ?? record.code ?? record.purpose ?? Object.values(record).join(' / '))
+      })
+      .join('；')
+  }
+
+  if (typeof value === 'object' && value !== null) {
+    return Object.entries(value as Record<string, unknown>)
+      .filter(([, itemValue]) => itemValue !== undefined && itemValue !== null && itemValue !== '')
+      .map(([itemKey, itemValue]) => `${detailLabel(itemKey)}：${String(itemValue)}`)
+      .join('，')
+  }
+
+  return String(value)
+}
+
+function getDefaultReservationSelection(now = new Date()) {
+  const tomorrow = new Date(now)
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  return {
+    month: tomorrow.getMonth() + 1,
+    day: tomorrow.getDate(),
+    slotIndex: 0,
+  }
 }
 
 async function loadRoomOptions() {
@@ -136,12 +251,35 @@ async function loadRoomOptions() {
   try {
     const roomPage = await businessApi.list('rooms', { page: 1, size: 100 })
     roomOptions.value = roomPage.records
+    if (roomOptions.value.length && !roomOptions.value.some((room) => room.id === reservationForm.roomId)) {
+      reservationForm.roomId = roomOptions.value[0].id
+    }
     if (roomOptions.value.length && !roomOptions.value.some((room) => room.id === safetyForm.roomId)) {
       safetyForm.roomId = roomOptions.value[0].id
     }
   } finally {
     roomOptionsLoading.value = false
   }
+}
+
+async function loadRoomCalendar() {
+  if (moduleName.value !== 'rooms' || !reservationForm.roomId) {
+    roomCalendar.value = []
+    return
+  }
+  roomCalendarLoading.value = true
+  try {
+    roomCalendar.value = await businessApi.roomCalendar(reservationForm.roomId)
+    ensureAvailableReservationSlot()
+  } finally {
+    roomCalendarLoading.value = false
+  }
+}
+
+function ensureAvailableReservationSlot() {
+  if (!isReservationSlotUnavailable(reservationForm.slotIndex)) return
+  const nextSlotIndex = reservationTimeSlots.findIndex((_, index) => !isReservationSlotUnavailable(index))
+  reservationForm.slotIndex = nextSlotIndex >= 0 ? nextSlotIndex : 0
 }
 
 async function loadMaterialOptions() {
@@ -192,10 +330,12 @@ function resetForms() {
   borrowForm.startTime = ''
   borrowForm.endTime = ''
   borrowForm.purpose = ''
-  reservationForm.month = initialMonth
-  reservationForm.day = initialDay
-  reservationForm.slotIndex = 0
-  reservationForm.purpose = ''
+  const defaultReservation = getDefaultReservationSelection()
+  reservationForm.roomId = moduleName.value === 'rooms' ? Number(currentRow.value?.id ?? 0) : 0
+  reservationForm.month = defaultReservation.month
+  reservationForm.day = defaultReservation.day
+  reservationForm.slotIndex = defaultReservation.slotIndex
+  reservationForm.purpose = '课程实验预约'
   reservationForm.participantCount = 1
   equipmentForm.status = 'available'
   equipmentForm.faultDesc = ''
@@ -210,10 +350,64 @@ function resetForms() {
   materialForm.purpose = '教学实验领用'
 }
 
+function markRoomReservationSubmitted(result: Record<string, unknown>, startTime: string, endTime: string) {
+  const roomId = reservationForm.roomId
+  const submittedAt = Date.now()
+  const reservationNo = String(result.reservationNo ?? result.code ?? '预约已提交')
+  const summary = `${reservationNo} / ${reservationForm.purpose} / ${startTime.replace('T', ' ')}-${endTime.slice(11, 16)}`
+  const patch = {
+    status: 'pending',
+    updatedAt: new Date().toLocaleString(),
+    submittedAt,
+    latestReservationSummary: summary,
+    latestReservationNo: reservationNo,
+    latestReservationStatus: 'pending',
+    purpose: reservationForm.purpose,
+    startTime,
+    endTime,
+    participantCount: reservationForm.participantCount,
+  }
+  roomCalendar.value = [
+    {
+      id: result.id ?? reservationNo,
+      reservationNo,
+      roomId,
+      status: 'pending',
+      purpose: reservationForm.purpose,
+      startTime,
+      endTime,
+      participantCount: reservationForm.participantCount,
+    },
+    ...roomCalendar.value,
+  ]
+
+  const hasRoom = page.value.records.some((row) => row.id === roomId)
+  const records = hasRoom
+    ? page.value.records.map((row) => (row.id === roomId ? { ...row, ...patch } : row))
+    : [
+        {
+          ...(roomOptions.value.find((room) => room.id === roomId) ?? {
+            id: roomId,
+            code: String(roomId),
+            name: '已预约实验室',
+            owner: '当前用户',
+          }),
+          ...patch,
+        },
+        ...page.value.records,
+      ]
+
+  page.value = {
+    ...page.value,
+    total: hasRoom ? page.value.total : page.value.total + 1,
+    records: [...records].sort((a, b) => Number(b.submittedAt ?? 0) - Number(a.submittedAt ?? 0)),
+  }
+}
+
 async function openDetail(row: BusinessRecord) {
   currentRow.value = row
   if (isManagedModule.value) {
-    detail.value = await businessApi.detail(managedModule.value, row.id)
+    detail.value = { ...(await businessApi.detail(managedModule.value, row.id)), ...row }
   } else {
     detail.value = row
   }
@@ -221,13 +415,20 @@ async function openDetail(row: BusinessRecord) {
 }
 
 async function openCreate() {
-  if (isManagedModule.value && !currentRow.value) {
-    ElMessage.info(moduleName.value === 'equipment' ? '请先在列表中选择一台设备' : '请先在列表中选择一个实验室')
+  if (!canCreateCurrent.value) {
+    ElMessage.info(moduleName.value === 'safety' ? '当前角色不能新增安全事件' : '当前角色不能提交申请')
+    return
+  }
+  if (moduleName.value === 'equipment' && !currentRow.value) {
+    ElMessage.info('请先在列表中选择一台设备')
     return
   }
   resetForms()
-  if (moduleName.value === 'safety') {
+  if (moduleName.value === 'rooms' || moduleName.value === 'safety') {
     await loadRoomOptions()
+    if (moduleName.value === 'rooms') {
+      await loadRoomCalendar()
+    }
   } else if (moduleName.value === 'materials') {
     await loadMaterialOptions()
   }
@@ -235,6 +436,10 @@ async function openCreate() {
 }
 
 function openEquipmentAction(row: BusinessRecord) {
+  if (!canManageEquipment.value) {
+    ElMessage.info('当前角色不能维护设备状态')
+    return
+  }
   if (moduleName.value !== 'equipment') {
     ElMessage.info('场地信息暂不支持编辑，请使用预约和审批流程')
     return
@@ -247,6 +452,10 @@ function openEquipmentAction(row: BusinessRecord) {
 }
 
 async function openApproval(row: BusinessRecord) {
+  if (!canApproveCurrent.value) {
+    ElMessage.info('当前角色不能审批')
+    return
+  }
   currentRow.value = row
   if (moduleName.value === 'materials') {
     pendingApprovals.value = [row]
@@ -267,7 +476,7 @@ async function openApproval(row: BusinessRecord) {
 }
 
 async function submitCreate() {
-  if (isManagedModule.value && !currentRow.value) {
+  if (moduleName.value === 'equipment' && !currentRow.value) {
     return
   }
   actionLoading.value = true
@@ -282,9 +491,20 @@ async function submitCreate() {
       })
       ElMessage.success('设备借用申请已提交')
     } else if (moduleName.value === 'rooms') {
-      if (!currentRow.value) return
+      if (!reservationForm.roomId) {
+        ElMessage.warning('请选择预约实验室')
+        return
+      }
       if (!selectedReservationSlot.value) {
         ElMessage.warning('请选择预约时段')
+        return
+      }
+      if (isReservationSlotUnavailable(reservationForm.slotIndex)) {
+        ElMessage.warning('该时段已被预约，请选择其他时段')
+        return
+      }
+      if (!reservationForm.purpose.trim()) {
+        ElMessage.warning('请填写预约用途')
         return
       }
       const reservationRange = buildReservationRange(
@@ -293,13 +513,14 @@ async function submitCreate() {
         reservationForm.day,
         selectedReservationSlot.value,
       )
-      await businessApi.createReservation({
-        roomId: currentRow.value.id,
+      const reservationResult = await businessApi.createReservation({
+        roomId: reservationForm.roomId,
         startTime: reservationRange.startTime,
         endTime: reservationRange.endTime,
         purpose: reservationForm.purpose,
         participantCount: reservationForm.participantCount,
       })
+      markRoomReservationSubmitted(reservationResult, reservationRange.startTime, reservationRange.endTime)
       ElMessage.success('场地预约申请已提交')
     } else if (moduleName.value === 'safety') {
       await memberCApi.createSafetyEvent({
@@ -319,7 +540,13 @@ async function submitCreate() {
       ElMessage.success('耗材申请已提交')
     }
     createVisible.value = false
-    await load()
+    if (moduleName.value !== 'rooms') {
+      await load()
+    }
+  } catch (error) {
+    const message =
+      error instanceof ApiBusinessError || error instanceof Error ? error.message : '提交失败，请稍后再试'
+    ElMessage.error(message || '提交失败，请稍后再试')
   } finally {
     actionLoading.value = false
   }
@@ -353,7 +580,7 @@ async function submitEquipmentAction() {
 }
 
 async function submitApproval(approved: boolean) {
-  if (!selectedApprovalId.value || !isApprovalModule.value) return
+  if (!selectedApprovalId.value || !canApproveCurrent.value) return
   actionLoading.value = true
   try {
     const payload = {
@@ -379,6 +606,16 @@ watch(
     if (!reservationDayOptions.value.some((option) => option.value === reservationForm.day)) {
       reservationForm.day = reservationDayOptions.value[0]?.value ?? initialDay
     }
+    ensureAvailableReservationSlot()
+  },
+)
+
+watch(
+  () => [reservationForm.roomId, reservationForm.month, reservationForm.day],
+  () => {
+    if (createVisible.value && moduleName.value === 'rooms') {
+      loadRoomCalendar()
+    }
   },
 )
 
@@ -396,9 +633,9 @@ load()
     <div class="lab-page-header">
       <div>
         <h1>{{ route.meta.title }}</h1>
-        <p>支持查询、状态查看、业务申请与审批处理。</p>
+        <p>{{ canApproveCurrent ? '管理员可查看列表并处理审批流转。' : '学生端可查看资源并提交业务申请。' }}</p>
       </div>
-      <PermissionButton type="primary" @click="openCreate">
+      <PermissionButton v-if="canCreateCurrent" type="primary" @click="openCreate">
         {{ moduleName === 'equipment' ? '借用申请' : moduleName === 'rooms' ? '预约申请' : moduleName === 'safety' ? '新增事件' : '领用申请' }}
       </PermissionButton>
     </div>
@@ -425,12 +662,17 @@ load()
         </el-table-column>
         <el-table-column prop="owner" label="负责人" width="140" />
         <el-table-column prop="updatedAt" label="更新时间" width="180" />
+        <el-table-column v-if="moduleName === 'rooms'" prop="latestReservationSummary" label="最新预约" min-width="260">
+          <template #default="{ row }">
+            <span>{{ row.latestReservationSummary || '暂无预约' }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" fixed="right" width="320">
           <template #default="{ row }">
             <div class="business-actions">
               <el-button plain size="small" type="primary" :icon="Icons.View" @click="openDetail(row)">查看</el-button>
               <el-button
-                v-if="moduleName !== 'safety'"
+                v-if="moduleName !== 'safety' && canRequestResource"
                 plain
                 size="small"
                 type="success"
@@ -440,7 +682,7 @@ load()
                 {{ moduleName === 'equipment' ? '借用' : moduleName === 'rooms' ? '预约' : '领用' }}
               </el-button>
               <el-button
-                v-if="moduleName === 'equipment'"
+                v-if="moduleName === 'equipment' && canManageEquipment"
                 plain
                 size="small"
                 type="primary"
@@ -450,7 +692,7 @@ load()
                 {{ moduleName === 'equipment' ? '状态/维修' : '编辑' }}
               </el-button>
               <el-button
-                v-if="isApprovalModule"
+                v-if="canApproveCurrent"
                 plain
                 size="small"
                 type="warning"
@@ -467,9 +709,8 @@ load()
 
     <el-drawer v-model="detailVisible" :title="detailTitle" size="420px">
       <el-descriptions :column="1" border>
-        <el-descriptions-item v-for="(value, key) in detail" :key="key" :label="String(key)">
-          <pre v-if="Array.isArray(value)" class="json-preview">{{ JSON.stringify(value, null, 2) }}</pre>
-          <span v-else>{{ value }}</span>
+        <el-descriptions-item v-for="item in detailItems" :key="item.key" :label="item.label">
+          <span>{{ item.value }}</span>
         </el-descriptions-item>
       </el-descriptions>
     </el-drawer>
@@ -494,6 +735,22 @@ load()
           </el-form-item>
         </template>
         <template v-else-if="moduleName === 'rooms'">
+          <el-form-item label="实验室">
+            <el-select
+              v-model="reservationForm.roomId"
+              class="reservation-room-select"
+              placeholder="请选择实验室"
+              :loading="roomOptionsLoading"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="room in roomOptions"
+                :key="room.id"
+                :label="`${room.code} / ${room.name}`"
+                :value="room.id"
+              />
+            </el-select>
+          </el-form-item>
           <el-form-item label="开始时间">
             <template #label>预约日期</template>
             <div class="reservation-date-grid">
@@ -522,11 +779,15 @@ load()
                 v-for="(slot, index) in reservationTimeSlots"
                 :key="slot.label"
                 class="reservation-slot-button"
-                :class="{ 'is-active': reservationForm.slotIndex === index }"
+                :class="{
+                  'is-active': reservationForm.slotIndex === index,
+                  'is-disabled': isReservationSlotUnavailable(index),
+                }"
                 type="button"
+                :disabled="isReservationSlotUnavailable(index) || roomCalendarLoading"
                 @click="reservationForm.slotIndex = index"
               >
-                {{ slot.label }}
+                {{ slot.label }}{{ isReservationSlotUnavailable(index) ? ' 已约满' : '' }}
               </button>
             </div>
           </el-form-item>
@@ -599,7 +860,7 @@ load()
       </el-form>
       <template #footer>
         <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="actionLoading" @click="submitCreate">提交</el-button>
+        <el-button class="create-submit-button" type="primary" :loading="actionLoading" @click="submitCreate">提交</el-button>
       </template>
     </el-dialog>
 
@@ -701,6 +962,22 @@ load()
   background: #eaf1ff;
   color: #123a8c;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.reservation-slot-button.is-disabled,
+.reservation-slot-button:disabled {
+  border-color: #d4dae6;
+  background: #f3f5f8;
+  color: #8a95a8;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.reservation-slot-button.is-disabled:hover,
+.reservation-slot-button:disabled:hover {
+  border-color: #d4dae6;
+  background: #f3f5f8;
+  color: #8a95a8;
 }
 
 @media (max-width: 560px) {

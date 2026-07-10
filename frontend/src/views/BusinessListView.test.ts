@@ -10,8 +10,14 @@ const routeState = vi.hoisted(() => ({
 
 const apiMocks = vi.hoisted(() => ({
   list: vi.fn(),
+  createReservation: vi.fn(),
+  roomCalendar: vi.fn(),
   materialItems: vi.fn(),
   approveMaterialApplication: vi.fn(),
+}))
+
+const authState = vi.hoisted(() => ({
+  userType: 'admin',
 }))
 
 vi.mock('vue-router', async () => {
@@ -31,11 +37,19 @@ vi.mock('vue-router', async () => {
 vi.mock('../api/modules', () => ({
   businessApi: {
     list: apiMocks.list,
+    createReservation: apiMocks.createReservation,
+    roomCalendar: apiMocks.roomCalendar,
   },
   memberCApi: {
     materialItems: apiMocks.materialItems,
     approveMaterialApplication: apiMocks.approveMaterialApplication,
   },
+}))
+
+vi.mock('../stores/auth', () => ({
+  useAuthStore: () => ({
+    user: { userType: authState.userType },
+  }),
 }))
 
 enableAutoUnmount(afterEach)
@@ -109,11 +123,16 @@ describe('BusinessListView', () => {
       routeState.current.meta.module = 'equipment'
     }
     apiMocks.list.mockReset()
+    apiMocks.createReservation.mockReset()
+    apiMocks.roomCalendar.mockReset()
     apiMocks.materialItems.mockReset()
     apiMocks.approveMaterialApplication.mockReset()
     apiMocks.list.mockResolvedValue(makePage('available'))
+    apiMocks.createReservation.mockResolvedValue({ id: 1, status: 'pending' })
+    apiMocks.roomCalendar.mockResolvedValue([])
     apiMocks.materialItems.mockResolvedValue(makeMaterialPage())
     apiMocks.approveMaterialApplication.mockResolvedValue({ id: 1, status: 'approved' })
+    authState.userType = 'admin'
   })
 
   it('renders prominent single-line action buttons for each business row', async () => {
@@ -183,6 +202,88 @@ describe('BusinessListView', () => {
     expect(wrapper.find('.reservation-date-grid').exists()).toBe(true)
     expect(wrapper.findAll('.reservation-slot-button')).toHaveLength(5)
     expect(wrapper.text()).not.toContain('2026-07-12T09:00:00')
+  })
+
+  it('submits room reservations from the header action with the selected room', async () => {
+    if (routeState.current) {
+      routeState.current.meta.title = 'Rooms'
+      routeState.current.meta.module = 'rooms'
+    }
+    apiMocks.list.mockImplementation((module: string) => {
+      if (module === 'rooms') return Promise.resolve(makeRoomPage())
+      return Promise.resolve(makePage('open'))
+    })
+
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button class="create-button" @click="$emit(\'click\')"><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+        },
+      },
+    })
+
+    await flushPromises()
+    await wrapper.find('.create-button').trigger('click')
+    await flushPromises()
+
+    expect(apiMocks.list).toHaveBeenCalledWith('rooms', expect.objectContaining({ page: 1, size: 100 }))
+    expect(wrapper.find('.reservation-room-select').exists()).toBe(true)
+
+    await wrapper.find('.create-submit-button').trigger('click')
+    await flushPromises()
+
+    expect(apiMocks.createReservation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        roomId: 2,
+        participantCount: 1,
+      }),
+    )
+  })
+
+  it('disables occupied room reservation slots', async () => {
+    if (routeState.current) {
+      routeState.current.meta.title = 'Rooms'
+      routeState.current.meta.module = 'rooms'
+    }
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const year = tomorrow.getFullYear()
+    const month = String(tomorrow.getMonth() + 1).padStart(2, '0')
+    const day = String(tomorrow.getDate()).padStart(2, '0')
+    apiMocks.list.mockImplementation((module: string) => {
+      if (module === 'rooms') return Promise.resolve(makeRoomPage())
+      return Promise.resolve(makePage('open'))
+    })
+    apiMocks.roomCalendar.mockResolvedValue([
+      {
+        id: 9,
+        status: 'pending',
+        startTime: `${year}-${month}-${day}T08:00:00`,
+        endTime: `${year}-${month}-${day}T09:40:00`,
+      },
+    ])
+
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button class="create-button" @click="$emit(\'click\')"><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+        },
+      },
+    })
+
+    await flushPromises()
+    await wrapper.find('.create-button').trigger('click')
+    await flushPromises()
+
+    const firstSlot = wrapper.findAll('.reservation-slot-button')[0]
+    expect(firstSlot.attributes('disabled')).toBeDefined()
+    expect(firstSlot.text()).toContain('已约满')
   })
 
   it('loads room options and uses a room selector when creating safety events', async () => {
@@ -307,5 +408,31 @@ describe('BusinessListView', () => {
       status: 'approved',
       comment: '',
     })
+  })
+
+  it('shows student request actions without admin approval buttons', async () => {
+    authState.userType = 'student'
+    if (routeState.current) {
+      routeState.current.meta.title = 'Materials'
+      routeState.current.meta.module = 'materials'
+    }
+    apiMocks.list.mockResolvedValue(makePage('pending'))
+
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+        },
+      },
+    })
+
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('学生端可查看资源并提交业务申请')
+    expect(wrapper.find('.business-actions .el-button--success').exists()).toBe(true)
+    expect(wrapper.find('.business-actions .el-button--warning').exists()).toBe(false)
   })
 })
