@@ -7,6 +7,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { extensionApi } from '../api/modules'
 import type { PanoramaHotspot, PanoramaScene } from '../types/api'
+import { inspectGlbObjects } from './glbObjectInspector'
+import type { GlbObjectRecord } from './glbObjectInspector'
 import { labModelUrl } from './panoramaModels'
 
 type SceneDetail = PanoramaScene & { hotspots: PanoramaHotspot[] }
@@ -19,6 +21,7 @@ const selectedHotspot = ref<PanoramaHotspot | null>(null)
 const selectedHotspotId = ref<number>()
 const loading = ref(false)
 const modelError = ref('')
+const glbObjectRecords = ref<GlbObjectRecord[]>([])
 const canvasHost = ref<HTMLElement>()
 
 let threeScene: THREE.Scene | null = null
@@ -101,6 +104,7 @@ async function rebuildLabScene() {
   if (!threeScene) return
 
   modelError.value = ''
+  glbObjectRecords.value = []
   interactiveObjects.splice(0)
   threeScene.children
     .filter((child) => child.userData?.layer === 'lab')
@@ -111,6 +115,7 @@ async function rebuildLabScene() {
     const laboratoryRoot = SkeletonUtils.clone(laboratory)
     laboratoryRoot.userData.layer = 'lab'
     threeScene.add(laboratoryRoot)
+    glbObjectRecords.value = inspectGlbObjects(laboratoryRoot)
   } catch (error) {
     modelError.value = error instanceof Error ? error.message : '模型加载失败'
     ElMessage.error(modelError.value)
@@ -129,6 +134,19 @@ function loadModel(url: string) {
 function selectHotspot(hotspot: PanoramaHotspot) {
   selectedHotspot.value = hotspot
   selectedHotspotId.value = hotspot.id
+}
+
+function exportGlbObjectList() {
+  if (glbObjectRecords.value.length === 0) return
+
+  const json = JSON.stringify(glbObjectRecords.value, null, 2)
+  const blob = new Blob([json], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'glb_object_list.json'
+  anchor.click()
+  URL.revokeObjectURL(url)
 }
 
 function selectHotspotById(id: number | string) {
@@ -255,6 +273,13 @@ onBeforeUnmount(() => {
         >
           <el-option v-for="item in scenes" :key="item.id" :label="item.sceneName" :value="item.id" />
         </el-select>
+        <el-button
+          data-test="export-glb-objects"
+          :disabled="glbObjectRecords.length === 0"
+          @click="exportGlbObjectList"
+        >
+          导出 GLB 对象 JSON
+        </el-button>
         <el-button :loading="loading" @click="loadScenes">刷新</el-button>
         <el-button @click="router.push('/extensions')">返回</el-button>
       </div>
