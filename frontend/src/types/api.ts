@@ -457,6 +457,7 @@ export interface PanoramaHotspot {
   targetId?: number
   description: string
   modelType?: string
+  objectName?: string
   positionJson?: string
   equipmentAssetNo?: string
   equipmentName?: string

@@ -46,7 +46,8 @@ public class MemberBExtensionService {
             request.getTargetId(),
             request.getDescription(),
             request.getModelType(),
-            request.getPositionJson()
+            request.getPositionJson(),
+            request.getObjectName()
         );
         mapper.insertPanoramaHotspot(sceneId, normalized, operatorId);
         return Map.of("sceneId", sceneId, "name", request.getName(), "status", "created");

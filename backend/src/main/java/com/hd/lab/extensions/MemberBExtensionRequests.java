@@ -21,16 +21,17 @@ public final class MemberBExtensionRequests {
         private String description;
         private String modelType;
         private String positionJson;
+        private String objectName;
 
         public PanoramaHotspotRequest() {
         }
 
         public PanoramaHotspotRequest(String name, BigDecimal x, BigDecimal y, String targetType, Long targetId, String description) {
-            this(name, x, y, null, targetType, targetId, description, null, null);
+            this(name, x, y, null, targetType, targetId, description, null, null, null);
         }
 
         public PanoramaHotspotRequest(String name, BigDecimal x, BigDecimal y, BigDecimal z, String targetType, Long targetId,
-                                      String description, String modelType, String positionJson) {
+                                      String description, String modelType, String positionJson, String objectName) {
             this.name = name;
             this.x = x;
             this.y = y;
@@ -40,6 +41,7 @@ public final class MemberBExtensionRequests {
             this.description = description;
             this.modelType = modelType;
             this.positionJson = positionJson;
+            this.objectName = objectName;
         }
 
         public String getName() { return name; }
@@ -60,6 +62,8 @@ public final class MemberBExtensionRequests {
         public void setModelType(String modelType) { this.modelType = modelType; }
         public String getPositionJson() { return positionJson; }
         public void setPositionJson(String positionJson) { this.positionJson = positionJson; }
+        public String getObjectName() { return objectName; }
+        public void setObjectName(String objectName) { this.objectName = objectName; }
     }
 
     public static class VisitLogRequest {

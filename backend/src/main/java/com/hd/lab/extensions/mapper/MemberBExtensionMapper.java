@@ -55,6 +55,7 @@ public interface MemberBExtensionMapper {
                ph.target_id AS targetId,
                ph.description,
                ph.model_type AS modelType,
+               ph.object_name AS objectName,
                ph.position_json AS positionJson,
                le.asset_no AS equipmentAssetNo,
                le.name AS equipmentName,
@@ -84,11 +85,11 @@ public interface MemberBExtensionMapper {
 
     @Insert("""
         INSERT INTO panorama_hotspot
-        (scene_id, name, x, y, z, target_type, target_id, description, model_type, position_json,
+        (scene_id, name, x, y, z, target_type, target_id, description, model_type, object_name, position_json,
          created_at, updated_at, created_by, updated_by, deleted)
         VALUES
         (#{sceneId}, #{request.name}, #{request.x}, #{request.y}, #{request.z}, #{request.targetType}, #{request.targetId},
-         #{request.description}, #{request.modelType}, #{request.positionJson},
+         #{request.description}, #{request.modelType}, #{request.objectName}, #{request.positionJson},
          NOW(), NOW(), #{operatorId}, #{operatorId}, 0)
         """)
     int insertPanoramaHotspot(@Param("sceneId") Long sceneId,
