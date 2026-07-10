@@ -40,8 +40,13 @@ import type {
   PanoramaHotspot,
   PanoramaScene,
   ResearchActivity,
+  ResearchActivityCreatePayload,
+  ResearchMinutes,
+  ResearchMinutesCreatePayload,
   ResearchOutput,
+  ResearchOutputCreatePayload,
   ResearchProject,
+  ResearchProjectCreatePayload,
   SampleRecord,
   ServerNode,
   SystemLog,
@@ -132,7 +137,7 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     subsystem: '样品送检子系统',
     description: '管理样品登记、送检申请、检测排期、结果上传和报告归档。',
     roles: ['科研人员', '实验室管理员', '检测人员', '学院领导'],
-    statuses: ['P2 预留', 'Mock 演示', '后端待接入'],
+    statuses: ['P2 扩展', '真实接口', '流程可用'],
     features: [
       { title: '样品登记', description: '登记样品编号、名称、来源实验室和送检项目。' },
       { title: '送检申请', description: '发起检测申请并进入管理员审核流程。' },
@@ -187,12 +192,15 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
       { title: '成果归档', description: '归档论文、报告、专利和阶段成果。' },
     ],
     flow: ['项目建档', '活动申请', '资源占用', '领导审批', '成果归档'],
-    tables: ['research_project', 'research_activity', 'activity_resource', 'research_output'],
+    tables: ['research_project', 'research_activity', 'activity_resource', 'research_minutes', 'research_output'],
     endpoints: [
-      { feature: '项目建档', method: 'POST', path: '/api/research/projects', request: '项目名称、负责人、周期', response: '项目编号', permission: '科研人员', status: '后端待接入' },
-      { feature: '活动申请', method: 'POST', path: '/api/research/activities', request: '项目编号、活动名称、资源', response: '活动编号、申请状态', permission: '科研人员', status: '后端待接入' },
-      { feature: '活动审批', method: 'PUT', path: '/api/research/activities/{id}/approve', request: '审批结果、意见', response: '审批状态', permission: '学院领导', status: '后端待接入' },
-      { feature: '成果归档', method: 'POST', path: '/api/research/outputs', request: '项目编号、成果类型、附件', response: '成果编号、归档状态', permission: '科研人员', status: '后端待接入' },
+      { feature: '项目台账', method: 'GET', path: '/api/research/projects', request: '无', response: '项目列表', permission: '科研相关角色', status: '已接入' },
+      { feature: '项目建档', method: 'POST', path: '/api/research/projects', request: '项目名称、负责人、周期', response: '项目编号', permission: '科研人员', status: '已接入' },
+      { feature: '活动列表', method: 'GET', path: '/api/research/activities', request: '无', response: '活动、资源、审批信息', permission: '科研相关角色', status: '已接入' },
+      { feature: '活动申请', method: 'POST', path: '/api/research/activities', request: '项目编号、活动名称、资源', response: '活动编号、申请状态', permission: '科研人员', status: '已接入' },
+      { feature: '活动审批', method: 'PUT', path: '/api/research/activities/{id}/approve', request: '审批结果、意见', response: '审批状态', permission: '学院领导/管理员', status: '已接入' },
+      { feature: '会议纪要', method: 'POST', path: '/api/research/minutes', request: '活动、标题、纪要内容、附件', response: '纪要记录', permission: '科研人员', status: '已接入' },
+      { feature: '成果归档', method: 'POST', path: '/api/research/outputs', request: '项目编号、成果类型、附件', response: '成果编号、归档状态', permission: '科研人员', status: '已接入' },
     ],
   },
   {
@@ -423,32 +431,40 @@ export const extensionApi = {
     const response = await http.get(`/eln/entries/${id}/versions`)
     return unwrapApiResponse(response.data)
   },
-  async createResearchProject(payload: Partial<ResearchProject>): Promise<ResearchProject> {
-    if (isMockMode('extensions')) {
-      return extensionMock({ ...extensionMockData.researchProjects[0], ...payload, id: Date.now() })
-    }
+  async researchProjects(): Promise<ResearchProject[]> {
+    const response = await http.get('/research/projects')
+    return unwrapApiResponse(response.data)
+  },
+  async createResearchProject(payload: ResearchProjectCreatePayload): Promise<ResearchProject> {
     const response = await http.post('/research/projects', payload)
     return unwrapApiResponse(response.data)
   },
-  async createResearchActivity(payload: Partial<ResearchActivity>): Promise<ResearchActivity> {
-    if (isMockMode('extensions')) {
-      return extensionMock({ ...extensionMockData.researchActivities[0], ...payload, id: Date.now() })
-    }
+  async researchActivities(): Promise<ResearchActivity[]> {
+    const response = await http.get('/research/activities')
+    return unwrapApiResponse(response.data)
+  },
+  async createResearchActivity(payload: Partial<ResearchActivityCreatePayload>): Promise<ResearchActivity> {
     const response = await http.post('/research/activities', payload)
     return unwrapApiResponse(response.data)
   },
   async approveResearchActivity(id: number, payload: ApprovalPayload): Promise<ResearchActivity> {
-    if (isMockMode('extensions')) {
-      return extensionMock({ ...extensionMockData.researchActivities[0], id, status: payload.status === 'approved' ? '已审批' : '申请中' })
-    }
     const response = await http.put(`/research/activities/${id}/approve`, payload)
     return unwrapApiResponse(response.data)
   },
-  async createResearchOutput(payload: Partial<ResearchOutput>): Promise<ResearchOutput> {
-    if (isMockMode('extensions')) {
-      return extensionMock({ ...extensionMockData.researchOutputs[0], ...payload, id: Date.now() })
-    }
+  async researchOutputs(): Promise<ResearchOutput[]> {
+    const response = await http.get('/research/outputs')
+    return unwrapApiResponse(response.data)
+  },
+  async createResearchOutput(payload: Partial<ResearchOutputCreatePayload>): Promise<ResearchOutput> {
     const response = await http.post('/research/outputs', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async researchMinutes(): Promise<ResearchMinutes[]> {
+    const response = await http.get('/research/minutes')
+    return unwrapApiResponse(response.data)
+  },
+  async createResearchMinutes(payload: ResearchMinutesCreatePayload): Promise<ResearchMinutes> {
+    const response = await http.post('/research/minutes', payload)
     return unwrapApiResponse(response.data)
   },
   async panoramas(): Promise<PanoramaScene[]> {

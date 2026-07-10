@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { extensionApi, extensionMockData } from '../api/modules'
+import ResearchWorkspace from '../components/ResearchWorkspace.vue'
 import type { ExtensionModuleKey, ExtensionModuleOverview } from '../types/api'
 
 type MockColumn = {
@@ -150,6 +151,17 @@ onMounted(async () => {
       </el-tabs>
 
       <template v-if="activeModule">
+        <template v-if="activeModule.key === 'research'">
+          <section class="research-page-heading">
+            <div>
+              <h2>科研活动</h2>
+              <p>集中处理科研项目、活动申请、会议纪要与成果归档。</p>
+            </div>
+          </section>
+          <ResearchWorkspace />
+        </template>
+
+        <template v-else>
         <section class="extension-hero">
           <div>
             <div class="extension-kicker">{{ activeModule.subsystem }}</div>
@@ -255,6 +267,7 @@ onMounted(async () => {
             </template>
           </el-table-column>
         </el-table>
+        </template>
       </template>
     </el-card>
   </div>
@@ -274,6 +287,20 @@ onMounted(async () => {
 
 .extension-tabs {
   margin-bottom: 16px;
+}
+
+.research-page-heading {
+  padding: 4px 0 0;
+}
+
+.research-page-heading h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+}
+
+.research-page-heading p {
+  margin: 0;
+  color: var(--el-text-color-regular);
 }
 
 .extension-hero {
