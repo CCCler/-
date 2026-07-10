@@ -914,7 +914,7 @@ load(1)
           </el-form-item>
           <el-form-item label="结束时间">
             <template #label>预约时段</template>
-            <div class="reservation-slot-group">
+            <div class="reservation-slot-group room-reservation-slot-group">
               <button
                 v-for="(slot, index) in reservationTimeSlots"
                 :key="slot.label"

@@ -54,6 +54,14 @@ public interface ResearchMapper {
     List<Map<String, Object>> selectProjects();
 
     @Select("""
+        SELECT id, project_no AS projectNo, name AS projectName
+        FROM research_project
+        WHERE deleted = 0
+        ORDER BY id DESC
+        """)
+    List<Map<String, Object>> selectProjectOptions();
+
+    @Select("""
         SELECT id
         FROM research_project
         WHERE deleted = 0 AND project_no = #{projectNo}
@@ -106,6 +114,7 @@ public interface ResearchMapper {
                p.project_no AS projectNo,
                a.title AS activityName,
                a.status,
+               DATE_FORMAT(a.created_at, '%Y-%m-%d %H:%i') AS createdAt,
                DATE_FORMAT(a.start_time, '%Y-%m-%d %H:%i') AS scheduledAt
         FROM research_activity a
         INNER JOIN research_project p ON p.id = a.project_id
@@ -153,6 +162,7 @@ public interface ResearchMapper {
     @Select("""
         SELECT a.id, a.activity_no AS activityNo, p.project_no AS projectNo,
                a.title AS activityName, a.status,
+               DATE_FORMAT(a.created_at, '%Y-%m-%d %H:%i') AS createdAt,
                DATE_FORMAT(a.start_time, '%Y-%m-%d %H:%i') AS scheduledAt,
                DATE_FORMAT(a.end_time, '%Y-%m-%d %H:%i') AS endedAt,
                COALESCE(u.real_name, '') AS approver,
@@ -162,7 +172,7 @@ public interface ResearchMapper {
         INNER JOIN research_project p ON p.id = a.project_id
         LEFT JOIN sys_user u ON u.id = a.approve_user_id
         WHERE a.deleted = 0
-        ORDER BY a.start_time DESC, a.id DESC
+        ORDER BY a.created_at DESC, a.id DESC
         """)
     List<Map<String, Object>> selectActivities();
 

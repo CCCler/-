@@ -50,6 +50,7 @@ import type {
   ResearchOutput,
   ResearchOutputCreatePayload,
   ResearchProject,
+  ResearchProjectOption,
   ResearchProjectCreatePayload,
   SampleRecord,
   ServerNode,
@@ -442,6 +443,10 @@ export const extensionApi = {
   },
   async researchProjects(): Promise<ResearchProject[]> {
     const response = await http.get('/research/projects')
+    return unwrapApiResponse(response.data)
+  },
+  async researchProjectOptions(): Promise<ResearchProjectOption[]> {
+    const response = await http.get('/research/project-options')
     return unwrapApiResponse(response.data)
   },
   async createResearchProject(payload: ResearchProjectCreatePayload): Promise<ResearchProject> {

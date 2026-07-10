@@ -50,6 +50,10 @@ public class ResearchService {
         return researchMapper.selectProjects();
     }
 
+    public List<Map<String, Object>> projectOptions() {
+        return researchMapper.selectProjectOptions();
+    }
+
     @Transactional
     public Map<String, Object> createActivity(ResearchRequests.ActivityCreateRequest request, LoginUser loginUser) {
         Long projectId = resolveProjectId(request.projectId(), request.projectNo());
