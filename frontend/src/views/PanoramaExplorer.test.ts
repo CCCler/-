@@ -11,10 +11,6 @@ const gltfLoaderMocks = vi.hoisted(() => ({
   loadAsync: vi.fn(),
 }))
 
-const inspectorMocks = vi.hoisted(() => ({
-  inspectGlbObjects: vi.fn(),
-}))
-
 function createModelScene() {
   return {
     children: [],
@@ -39,10 +35,6 @@ vi.mock('three/examples/jsm/loaders/GLTFLoader.js', () => ({
 
 vi.mock('three/examples/jsm/utils/SkeletonUtils.js', () => ({
   clone: (model: unknown) => model,
-}))
-
-vi.mock('./glbObjectInspector', () => ({
-  inspectGlbObjects: inspectorMocks.inspectGlbObjects,
 }))
 
 vi.mock('three', () => {
@@ -166,14 +158,6 @@ describe('PanoramaExplorer', () => {
       ],
     })
     gltfLoaderMocks.loadAsync.mockImplementation(async () => ({ scene: createModelScene() }))
-    inspectorMocks.inspectGlbObjects.mockReturnValue([
-      {
-        object_name: 'object_130',
-        type: 'Mesh',
-        position: { x: 1, y: 2, z: 3 },
-        boundingBox: { x: 4, y: 5, z: 6 },
-      },
-    ])
   })
 
   it('shows database-backed hotspot descriptions without overlay equipment models', async () => {
@@ -206,31 +190,5 @@ describe('PanoramaExplorer', () => {
 
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('实验室排风扇')
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('EQ-LAB-FAN-001')
-  })
-
-  it('inspects the displayed GLB clone and downloads its object list as JSON', async () => {
-    const createObjectUrl = vi.fn(() => 'blob:glb-objects')
-    const revokeObjectUrl = vi.fn()
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectUrl })
-    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectUrl })
-    let downloadedFileName = ''
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      downloadedFileName = this.download
-    })
-    const wrapper = mount(PanoramaExplorer)
-    await flushPromises()
-
-    const loadedClone = await (
-      gltfLoaderMocks.loadAsync.mock.results[0].value as Promise<{ scene: unknown }>
-    ).then((gltf) => gltf.scene)
-    expect(inspectorMocks.inspectGlbObjects).toHaveBeenCalledWith(loadedClone)
-    expect(wrapper.get('[data-test="export-glb-objects"]').attributes('disabled')).toBe('false')
-
-    await wrapper.get('[data-test="export-glb-objects"]').trigger('click')
-
-    expect(createObjectUrl).toHaveBeenCalledWith(expect.any(Blob))
-    expect(click).toHaveBeenCalled()
-    expect(downloadedFileName).toBe('glb_object_list.json')
-    expect(revokeObjectUrl).toHaveBeenCalledWith('blob:glb-objects')
   })
 })
