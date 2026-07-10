@@ -140,8 +140,9 @@ public class MemberCController {
 
     @GetMapping("/experiment-submissions")
     public ApiResponse<Map<String, Object>> experimentSubmissions(@RequestParam(name = "page", defaultValue = "1") int page,
-                                                                 @RequestParam(name = "size", defaultValue = "20") int size) {
-        return ApiResponse.success(service.listExperimentSubmissions(page, size));
+                                                                 @RequestParam(name = "size", defaultValue = "20") int size,
+                                                                 @AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(service.listExperimentSubmissions(page, size, loginUser));
     }
 
     @PostMapping("/experiment-submissions")
@@ -165,8 +166,9 @@ public class MemberCController {
 
     @GetMapping("/material-applications")
     public ApiResponse<Map<String, Object>> materialApplications(@RequestParam(name = "page", defaultValue = "1") int page,
-                                                                @RequestParam(name = "size", defaultValue = "20") int size) {
-        return ApiResponse.success(service.listMaterialApplications(page, size));
+                                                                @RequestParam(name = "size", defaultValue = "20") int size,
+                                                                @AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(service.listMaterialApplications(page, size, loginUser));
     }
 
     @PostMapping("/material-applications")

@@ -415,16 +415,22 @@ public class MemberCService {
             """, "SELECT COUNT(*) FROM experiment_task WHERE deleted = 0", List.of(), page, size);
     }
 
-    public Map<String, Object> listExperimentSubmissions(int page, int size) {
-        return page("""
-            SELECT s.id, t.title AS task_title, u.real_name AS student_name, s.content,
-                   s.score, s.status, s.submitted_at, s.review_comment
+    public Map<String, Object> listExperimentSubmissions(int page, int size, LoginUser loginUser) {
+        Query query = new Query("""
             FROM experiment_submission s
             INNER JOIN experiment_task t ON t.id = s.task_id
             LEFT JOIN sys_user u ON u.id = s.student_id
             WHERE s.deleted = 0
+            """);
+        if (isStudent(loginUser)) {
+            query.eq("s.student_id", loginUser.getUserId());
+        }
+        return page("""
+            SELECT s.id, t.title AS task_title, u.real_name AS student_name, s.content,
+                   s.score, s.status, s.submitted_at, s.review_comment
+            """ + query.sql + """
             ORDER BY s.submitted_at DESC, s.id DESC
-            """, "SELECT COUNT(*) FROM experiment_submission WHERE deleted = 0", List.of(), page, size);
+            """, "SELECT COUNT(*) " + query.sql, query.args, page, size);
     }
 
     @Transactional
@@ -493,16 +499,22 @@ public class MemberCService {
             """, List.of(), page, size);
     }
 
-    public Map<String, Object> listMaterialApplications(int page, int size) {
-        return page("""
-            SELECT a.id, a.apply_no, a.material_id, m.name AS material_name, m.unit, u.real_name AS applicant_name,
-                   a.quantity, a.purpose, a.status, a.approve_time, a.created_at
+    public Map<String, Object> listMaterialApplications(int page, int size, LoginUser loginUser) {
+        Query query = new Query("""
             FROM material_apply a
             INNER JOIN material_item m ON m.id = a.material_id
             LEFT JOIN sys_user u ON u.id = a.applicant_id
             WHERE a.deleted = 0
+            """);
+        if (isStudent(loginUser)) {
+            query.eq("a.applicant_id", loginUser.getUserId());
+        }
+        return page("""
+            SELECT a.id, a.apply_no, a.material_id, m.name AS material_name, m.unit, u.real_name AS applicant_name,
+                   a.quantity, a.purpose, a.status, a.approve_time, a.created_at
+            """ + query.sql + """
             ORDER BY a.created_at DESC, a.id DESC
-            """, "SELECT COUNT(*) FROM material_apply WHERE deleted = 0", List.of(), page, size);
+            """, "SELECT COUNT(*) " + query.sql, query.args, page, size);
     }
 
     @Transactional
@@ -947,6 +959,10 @@ public class MemberCService {
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private static boolean isStudent(LoginUser loginUser) {
+        return loginUser != null && "student".equals(loginUser.getUserType());
     }
 
     private static Long asLong(Object value) {

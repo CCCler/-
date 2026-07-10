@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { memberCApi } from '../api/modules'
+import { useAuthStore } from '../stores/auth'
 import type { ExperimentSubmission, ExperimentTask, PageResult } from '../types/api'
 
+const auth = useAuthStore()
 const loading = ref(false)
 const submitLoading = ref(false)
 const submissionVisible = ref(false)
@@ -13,6 +15,11 @@ const submissionForm = ref({
   taskId: 1,
   content: '已完成传感器数据采集、清洗和趋势分析。',
 })
+const userType = computed(() => auth.user?.userType ?? 'admin')
+const canSubmitExperiment = computed(() => userType.value === 'student')
+const pageSubtitle = computed(() =>
+  canSubmitExperiment.value ? '学生端可查看实验任务并提交报告。' : '教师和管理员可查看实验任务与学生提交记录。',
+)
 
 async function load() {
   loading.value = true
@@ -28,6 +35,10 @@ async function load() {
 onMounted(load)
 
 function openSubmission() {
+  if (!canSubmitExperiment.value) {
+    ElMessage.info('只有学生账号可以提交实验报告')
+    return
+  }
   submissionForm.value.taskId = tasks.value.records[0]?.id ?? 1
   submissionVisible.value = true
 }
@@ -56,9 +67,9 @@ async function submitExperiment() {
     <div class="lab-page-header">
       <div>
         <h1>教学管理</h1>
-        <p>课程、实验任务、学生提交和成绩评阅。</p>
+        <p>{{ pageSubtitle }}</p>
       </div>
-      <el-button type="primary" @click="openSubmission">提交实验报告</el-button>
+      <el-button v-if="canSubmitExperiment" type="primary" @click="openSubmission">提交实验报告</el-button>
     </div>
 
     <el-card shadow="never">
