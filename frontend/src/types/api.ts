@@ -196,7 +196,7 @@ export interface ReportExportPayload {
 
 export type ExtensionModuleKey = 'sample' | 'eln' | 'research' | 'panorama' | 'integration' | 'deployment'
 
-export type ExtensionStatus = 'P2 预留' | 'Mock 演示' | '后端待接入'
+export type ExtensionStatus = 'P2 预留' | 'P2 扩展' | 'Mock 演示' | '后端待接入' | '真实接口' | '流程可用' | '已接入'
 
 export interface ExtensionFeature {
   title: string
@@ -320,14 +320,34 @@ export interface ResearchProject {
   status: string
 }
 
+export interface ResearchProjectCreatePayload {
+  projectName: string
+  leaderId?: number
+  startDate?: string
+  endDate?: string
+  status?: string
+}
+
 export interface ResearchActivity {
   id: number
   activityNo: string
   projectNo: string
   activityName: string
   resources: string[]
-  status: '申请中' | '已审批' | '已归档'
+  status: string
   scheduledAt: string
+  endedAt?: string
+  approver?: string
+  approvedAt?: string
+  approveComment?: string
+}
+
+export interface ResearchActivityCreatePayload {
+  projectId: number
+  activityName: string
+  startTime: string
+  endTime: string
+  resources: string[]
 }
 
 export interface ActivityResource {
@@ -345,6 +365,34 @@ export interface ResearchOutput {
   title: string
   outputType: string
   status: string
+  fileId?: number
+  archivedAt?: string
+}
+
+export interface ResearchOutputCreatePayload {
+  projectId: number
+  title: string
+  outputType: string
+  fileId?: number
+  status?: string
+}
+
+export interface ResearchMinutes {
+  id: number
+  activityNo: string
+  activityName: string
+  title: string
+  content: string
+  fileId?: number
+  recorder: string
+  createdAt: string
+}
+
+export interface ResearchMinutesCreatePayload {
+  activityId: number
+  title: string
+  content: string
+  fileId?: number
 }
 
 export interface PanoramaScene {
