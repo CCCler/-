@@ -177,6 +177,60 @@ describe('api client helpers', () => {
     })
   })
 
+  it('maps all equipment QR workflow methods to real backend endpoints', async () => {
+    vi.stubEnv('VITE_USE_MOCK', 'true')
+    vi.stubEnv('VITE_REAL_API_MODULES', '')
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:qrcode') })
+    const { equipmentApi } = await import('./modules')
+    const { http } = await import('./client')
+    vi.mocked(http.get)
+      .mockResolvedValueOnce({ data: new Blob(['png']) })
+      .mockResolvedValueOnce({
+        data: makeApiResponse({
+          id: 1,
+          name: 'AI训练服务器',
+          assetNo: 'GPU-001',
+          type: '服务器',
+          roomName: 'A302',
+          status: 'available',
+          manager: '张老师',
+        }),
+      })
+      .mockResolvedValueOnce({
+        data: makeApiResponse([
+          { id: 8, maintenanceNo: 'MR-001', faultDesc: 'Power indicator abnormal', status: 'processing' },
+        ]),
+      })
+    vi.mocked(http.post)
+      .mockResolvedValueOnce({ data: makeApiResponse({ maintenanceNo: 'MR-002', status: 'pending' }) })
+      .mockResolvedValueOnce({ data: makeApiResponse({ borrowNo: 'BR-001', status: 'pending' }) })
+
+    await equipmentApi.generateQRCode(1)
+    await equipmentApi.scanEquipment('token-001')
+    await equipmentApi.maintenanceHistory(1)
+    await equipmentApi.createRepair(1, { faultDesc: 'Power indicator abnormal', priority: 'normal' })
+    await equipmentApi.createBorrow({
+      equipmentId: 1,
+      startTime: '2026-07-12T09:00:00',
+      endTime: '2026-07-12T11:00:00',
+      purpose: '课程实验',
+    })
+
+    expect(http.get).toHaveBeenCalledWith('/equipment/1/qrcode', { responseType: 'blob' })
+    expect(http.get).toHaveBeenCalledWith('/equipment/scan/token-001')
+    expect(http.get).toHaveBeenCalledWith('/equipment/1/maintenance-history')
+    expect(http.post).toHaveBeenCalledWith('/equipment/1/repair', {
+      faultDesc: 'Power indicator abnormal',
+      priority: 'normal',
+    })
+    expect(http.post).toHaveBeenCalledWith('/equipment/borrow', {
+      equipmentId: 1,
+      startTime: '2026-07-12T09:00:00',
+      endTime: '2026-07-12T11:00:00',
+      purpose: '课程实验',
+    })
+  })
+
   it('returns extension module mock data in mock mode', async () => {
     vi.stubEnv('VITE_USE_MOCK', 'true')
     vi.stubEnv('VITE_REAL_API_MODULES', '')

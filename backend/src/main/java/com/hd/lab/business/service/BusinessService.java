@@ -1,7 +1,14 @@
 package com.hd.lab.business.service;
 
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.WriterException;
+import com.google.zxing.client.j2se.MatrixToImageWriter;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
 import com.hd.lab.business.dto.ApprovalRequest;
 import com.hd.lab.business.dto.BorrowRequest;
+import com.hd.lab.business.dto.EquipmentRepairRequest;
 import com.hd.lab.business.dto.MaintenanceOrderRequest;
 import com.hd.lab.business.dto.PageResult;
 import com.hd.lab.business.dto.ReservationRequest;
@@ -9,9 +16,13 @@ import com.hd.lab.business.dto.StatusRequest;
 import com.hd.lab.business.mapper.BusinessMapper;
 import com.hd.lab.common.BusinessException;
 import com.hd.lab.common.ErrorCode;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.UriComponentsBuilder;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -23,13 +34,16 @@ import java.util.UUID;
 public class BusinessService {
 
     private static final Set<String> APPROVAL_STATUSES = Set.of("approved", "rejected");
-    private static final Set<String> EQUIPMENT_STATUSES = Set.of("available", "borrowed", "maintenance", "scrapped");
+    private static final Set<String> MANUAL_EQUIPMENT_STATUSES = Set.of("available", "maintenance", "scrapped");
     private static final DateTimeFormatter NO_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     private final BusinessMapper businessMapper;
+    private final String frontendBaseUrl;
 
-    public BusinessService(BusinessMapper businessMapper) {
+    public BusinessService(BusinessMapper businessMapper,
+                           @Value("${app.qrcode.frontend-base-url:http://localhost:5173}") String frontendBaseUrl) {
         this.businessMapper = businessMapper;
+        this.frontendBaseUrl = frontendBaseUrl;
     }
 
     public PageResult<Map<String, Object>> listEquipment(String keyword, String status, long page, long size) {
@@ -46,6 +60,35 @@ public class BusinessService {
             throw notFound("equipment not found");
         }
         return detail;
+    }
+
+    @Transactional
+    public byte[] generateEquipmentQrcode(Long id) {
+        Map<String, Object> detail = equipmentDetail(id);
+        String token = stringValue(detail.get("qrToken"));
+        if (token == null || token.isBlank()) {
+            token = nextToken();
+        }
+        String qrUrl = buildScanUrl(token);
+        String qrImage = "/api/equipment/" + id + "/qrcode";
+        businessMapper.updateEquipmentQrcode(id, token, qrUrl, qrImage);
+        return createQrcodePng(qrUrl);
+    }
+
+    public Map<String, Object> scanEquipment(String token) {
+        if (token == null || token.isBlank()) {
+            throw badRequest("qr token is required");
+        }
+        Map<String, Object> equipment = businessMapper.selectEquipmentByQrToken(token);
+        if (equipment == null) {
+            throw notFound("equipment not found");
+        }
+        return equipment;
+    }
+
+    public List<Map<String, Object>> maintenanceHistory(Long id) {
+        ensureEquipmentExists(id);
+        return businessMapper.selectMaintenanceHistory(id);
     }
 
     public PageResult<Map<String, Object>> listRooms(String keyword, String status, long page, long size) {
@@ -146,8 +189,8 @@ public class BusinessService {
     @Transactional
     public Map<String, Object> updateEquipmentStatus(Long id, StatusRequest request, Long operatorId) {
         String status = request.getStatus();
-        if (!EQUIPMENT_STATUSES.contains(status)) {
-            throw badRequest("unsupported equipment status");
+        if (!MANUAL_EQUIPMENT_STATUSES.contains(status)) {
+            throw badRequest("borrowed status is calculated from approved borrow records and cannot be set manually");
         }
         int rows = businessMapper.updateEquipmentStatus(id, status, operatorId);
         if (rows == 0) {
@@ -163,6 +206,15 @@ public class BusinessService {
         businessMapper.insertMaintenanceOrder(orderNo, request, operatorId);
         businessMapper.updateEquipmentStatus(request.getEquipmentId(), "maintenance", operatorId);
         return Map.of("orderNo", orderNo, "status", "pending");
+    }
+
+    @Transactional
+    public Map<String, Object> createEquipmentRepair(Long id, EquipmentRepairRequest request, Long operatorId) {
+        MaintenanceOrderRequest maintenanceRequest = new MaintenanceOrderRequest();
+        maintenanceRequest.setEquipmentId(id);
+        maintenanceRequest.setFaultDesc(request.getFaultDesc());
+        maintenanceRequest.setPriority(request.getPriority());
+        return createMaintenanceOrder(maintenanceRequest, operatorId);
     }
 
     private void ensureRoomExists(Long roomId) {
@@ -208,6 +260,36 @@ public class BusinessService {
     private String nextNo(String prefix) {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
         return prefix + "-" + LocalDateTime.now().format(NO_TIME_FORMATTER) + "-" + suffix;
+    }
+
+    private String nextToken() {
+        return UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private String buildScanUrl(String token) {
+        return UriComponentsBuilder.fromUriString(frontendBaseUrl)
+            .pathSegment("device", "scan", token)
+            .toUriString();
+    }
+
+    private byte[] createQrcodePng(String content) {
+        try {
+            QRCodeWriter writer = new QRCodeWriter();
+            Map<EncodeHintType, Object> hints = Map.of(
+                EncodeHintType.CHARACTER_SET, "UTF-8",
+                EncodeHintType.MARGIN, 2
+            );
+            BitMatrix matrix = writer.encode(content, BarcodeFormat.QR_CODE, 360, 360, hints);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            MatrixToImageWriter.writeToStream(matrix, "PNG", output);
+            return output.toByteArray();
+        } catch (WriterException | IOException exception) {
+            throw badRequest("failed to generate equipment qrcode");
+        }
+    }
+
+    private String stringValue(Object value) {
+        return value == null ? null : String.valueOf(value);
     }
 
     private BusinessException badRequest(String message) {

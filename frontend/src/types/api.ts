@@ -90,6 +90,45 @@ export interface MaintenancePayload {
   priority: string
 }
 
+export interface EquipmentScanInfo {
+  id: number
+  name: string
+  assetNo: string
+  type: string
+  equipmentType?: string
+  roomName: string
+  status: string
+  manager: string
+  owner?: string
+  model?: string
+  image?: string
+  description?: string
+  qrUrl?: string
+  qrImage?: string
+}
+
+export interface EquipmentMaintenanceHistory {
+  id?: number
+  orderNo?: string
+  time: string
+  faultDesc: string
+  priority?: string
+  status: string
+  handler?: string
+  result?: string
+}
+
+export interface EquipmentRepairPayload {
+  faultDesc: string
+  priority: 'normal' | 'urgent' | 'high'
+  images?: string[]
+}
+
+export interface EquipmentRepairResult {
+  orderNo: string
+  status: string
+}
+
 export interface ReservationPayload {
   roomId: number
   purpose: string

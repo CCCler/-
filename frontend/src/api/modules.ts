@@ -4,6 +4,10 @@ import type {
   BusinessRecord,
   CurrentUser,
   EfficiencyOverview,
+  EquipmentMaintenanceHistory,
+  EquipmentRepairPayload,
+  EquipmentRepairResult,
+  EquipmentScanInfo,
   ExperimentSubmission,
   ExperimentSubmissionPayload,
   ExperimentTask,
@@ -612,6 +616,29 @@ export const dashboardApi = {
   },
   async trend(): Promise<TrendPoint[]> {
     const response = await http.get('/dashboard/trends')
+    return unwrapApiResponse(response.data)
+  },
+}
+
+export const equipmentApi = {
+  async generateQRCode(id: number): Promise<string> {
+    const response = await http.get(`/equipment/${id}/qrcode`, { responseType: 'blob' })
+    return URL.createObjectURL(response.data)
+  },
+  async scanEquipment(token: string): Promise<EquipmentScanInfo> {
+    const response = await http.get(`/equipment/scan/${token}`)
+    return unwrapApiResponse(response.data)
+  },
+  async maintenanceHistory(id: number): Promise<EquipmentMaintenanceHistory[]> {
+    const response = await http.get(`/equipment/${id}/maintenance-history`)
+    return unwrapApiResponse(response.data)
+  },
+  async createRepair(id: number, payload: EquipmentRepairPayload): Promise<EquipmentRepairResult> {
+    const response = await http.post(`/equipment/${id}/repair`, payload)
+    return unwrapApiResponse(response.data)
+  },
+  async createBorrow(payload: BorrowPayload): Promise<Record<string, unknown>> {
+    const response = await http.post('/equipment/borrow', payload)
     return unwrapApiResponse(response.data)
   },
 }

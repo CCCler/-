@@ -4,7 +4,7 @@ import { ElMessage } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ApiBusinessError } from '../api/client'
-import { businessApi, memberCApi } from '../api/modules'
+import { businessApi, equipmentApi, memberCApi } from '../api/modules'
 import PermissionButton from '../components/PermissionButton.vue'
 import SearchPanel from '../components/SearchPanel.vue'
 import StatusTag from '../components/StatusTag.vue'
@@ -50,6 +50,10 @@ const query = reactive({ keyword: '', status: '' })
 const detailVisible = ref(false)
 const createVisible = ref(false)
 const equipmentActionVisible = ref(false)
+const qrcodeVisible = ref(false)
+const qrcodeLoading = ref(false)
+const qrcodeImageUrl = ref('')
+const qrcodeRow = ref<BusinessRecord | null>(null)
 const approvalVisible = ref(false)
 const approvalComment = ref('')
 const detail = ref<Record<string, unknown>>({})
@@ -64,8 +68,6 @@ const materialOptions = ref<BusinessRecord[]>([])
 const materialOptionsLoading = ref(false)
 
 const borrowForm = reactive({
-  startTime: '',
-  endTime: '',
   purpose: '',
 })
 
@@ -236,13 +238,35 @@ function formatDetailValue(value: unknown): string {
 }
 
 function getDefaultReservationSelection(now = new Date()) {
-  const tomorrow = new Date(now)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  return {
-    month: tomorrow.getMonth() + 1,
-    day: tomorrow.getDate(),
-    slotIndex: 0,
+  for (const month of getReservationMonthOptions(now)) {
+    for (const day of getReservationDayOptions(currentYear, month.value, now)) {
+      const slotIndex = reservationTimeSlots.findIndex((slot) => {
+        const range = buildReservationRange(currentYear, month.value, day.value, slot)
+        return new Date(range.startTime).getTime() > now.getTime()
+      })
+      if (slotIndex >= 0) {
+        return { month: month.value, day: day.value, slotIndex }
+      }
+    }
   }
+  return { month: initialMonth, day: initialDay, slotIndex: 0 }
+}
+
+function isFutureDateTime(value: string) {
+  return new Date(value).getTime() > Date.now()
+}
+
+function getErrorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiBusinessError || error instanceof Error) {
+    return error.message || fallback
+  }
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const response = (error as { response?: { data?: { message?: string } } }).response
+    if (response?.data?.message) {
+      return response.data.message
+    }
+  }
+  return fallback
 }
 
 async function loadRoomOptions() {
@@ -327,8 +351,6 @@ function reset() {
 }
 
 function resetForms() {
-  borrowForm.startTime = ''
-  borrowForm.endTime = ''
   borrowForm.purpose = ''
   const defaultReservation = getDefaultReservationSelection()
   reservationForm.roomId = moduleName.value === 'rooms' ? Number(currentRow.value?.id ?? 0) : 0
@@ -402,6 +424,35 @@ function markRoomReservationSubmitted(result: Record<string, unknown>, startTime
     total: hasRoom ? page.value.total : page.value.total + 1,
     records: [...records].sort((a, b) => Number(b.submittedAt ?? 0) - Number(a.submittedAt ?? 0)),
   }
+}
+
+async function openQrcode(row: BusinessRecord) {
+  qrcodeRow.value = row
+  qrcodeVisible.value = true
+  qrcodeLoading.value = true
+  if (qrcodeImageUrl.value) {
+    URL.revokeObjectURL(qrcodeImageUrl.value)
+    qrcodeImageUrl.value = ''
+  }
+  try {
+    qrcodeImageUrl.value = await equipmentApi.generateQRCode(row.id)
+  } catch (error) {
+    ElMessage.error(getErrorMessage(error, '二维码生成失败，请稍后重试'))
+  } finally {
+    qrcodeLoading.value = false
+  }
+}
+
+function downloadQrcode() {
+  if (!qrcodeImageUrl.value || !qrcodeRow.value) return
+  const link = document.createElement('a')
+  link.href = qrcodeImageUrl.value
+  link.download = `${qrcodeRow.value.code || qrcodeRow.value.id}-qrcode.png`
+  link.click()
+}
+
+function printQrcodeLabel() {
+  window.print()
 }
 
 async function openDetail(row: BusinessRecord) {
@@ -483,11 +534,29 @@ async function submitCreate() {
   try {
     if (moduleName.value === 'equipment') {
       if (!currentRow.value) return
+      if (!selectedReservationSlot.value) {
+        ElMessage.warning('请选择借用时段')
+        return
+      }
+      if (!borrowForm.purpose.trim()) {
+        ElMessage.warning('请填写借用用途')
+        return
+      }
+      const borrowRange = buildReservationRange(
+        currentYear,
+        reservationForm.month,
+        reservationForm.day,
+        selectedReservationSlot.value,
+      )
+      if (!isFutureDateTime(borrowRange.startTime)) {
+        ElMessage.warning('借用开始时间必须晚于当前时间')
+        return
+      }
       await businessApi.createBorrow({
         equipmentId: currentRow.value.id,
-        startTime: borrowForm.startTime,
-        endTime: borrowForm.endTime,
-        purpose: borrowForm.purpose,
+        startTime: borrowRange.startTime,
+        endTime: borrowRange.endTime,
+        purpose: borrowForm.purpose.trim(),
       })
       ElMessage.success('设备借用申请已提交')
     } else if (moduleName.value === 'rooms') {
@@ -544,9 +613,7 @@ async function submitCreate() {
       await load()
     }
   } catch (error) {
-    const message =
-      error instanceof ApiBusinessError || error instanceof Error ? error.message : '提交失败，请稍后再试'
-    ElMessage.error(message || '提交失败，请稍后再试')
+    ElMessage.error(getErrorMessage(error, '提交失败，请稍后重试'))
   } finally {
     actionLoading.value = false
   }
@@ -667,7 +734,7 @@ load()
             <span>{{ row.latestReservationSummary || '暂无预约' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="320">
+        <el-table-column label="操作" fixed="right" width="380">
           <template #default="{ row }">
             <div class="business-actions">
               <el-button plain size="small" type="primary" :icon="Icons.View" @click="openDetail(row)">查看</el-button>
@@ -701,6 +768,16 @@ load()
               >
                 审批
               </el-button>
+              <el-button
+                v-if="moduleName === 'equipment'"
+                plain
+                size="small"
+                type="info"
+                :icon="Icons.Grid"
+                @click="openQrcode(row)"
+              >
+                二维码
+              </el-button>
             </div>
           </template>
         </el-table-column>
@@ -715,6 +792,19 @@ load()
       </el-descriptions>
     </el-drawer>
 
+    <el-dialog v-model="qrcodeVisible" title="设备二维码" width="420px">
+      <div v-loading="qrcodeLoading" class="qrcode-panel">
+        <div class="qrcode-device-name">{{ qrcodeRow ? `${qrcodeRow.code} / ${qrcodeRow.name}` : '' }}</div>
+        <img v-if="qrcodeImageUrl" class="qrcode-image" :src="qrcodeImageUrl" alt="设备二维码" />
+        <el-empty v-else-if="!qrcodeLoading" description="暂无二维码" />
+      </div>
+      <template #footer>
+        <el-button @click="qrcodeVisible = false">关闭</el-button>
+        <el-button :disabled="!qrcodeImageUrl" @click="downloadQrcode">下载</el-button>
+        <el-button type="primary" :disabled="!qrcodeImageUrl" @click="printQrcodeLabel">打印</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="createVisible" :title="createTitle" width="520px">
       <el-form label-width="90px">
         <el-form-item label="对象">
@@ -724,11 +814,39 @@ load()
           />
         </el-form-item>
         <template v-if="moduleName === 'equipment'">
-          <el-form-item label="开始时间">
-            <el-input v-model="borrowForm.startTime" placeholder="2026-07-12T09:00:00" />
+          <el-form-item label="借用日期">
+            <div class="reservation-date-grid">
+              <el-select v-model="reservationForm.month" aria-label="选择月份">
+                <el-option
+                  v-for="item in reservationMonthOptions"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
+                />
+              </el-select>
+              <el-select v-model="reservationForm.day" aria-label="选择日期">
+                <el-option
+                  v-for="item in reservationDayOptions"
+                  :key="item.value"
+                  :label="item.label"
+                  :value="item.value"
+                />
+              </el-select>
+            </div>
           </el-form-item>
-          <el-form-item label="结束时间">
-            <el-input v-model="borrowForm.endTime" placeholder="2026-07-12T10:00:00" />
+          <el-form-item label="借用时段">
+            <div class="reservation-slot-group">
+              <button
+                v-for="(slot, index) in reservationTimeSlots"
+                :key="slot.label"
+                class="reservation-slot-button"
+                :class="{ 'is-active': reservationForm.slotIndex === index }"
+                type="button"
+                @click="reservationForm.slotIndex = index"
+              >
+                {{ slot.label }}
+              </button>
+            </div>
           </el-form-item>
           <el-form-item label="用途">
             <el-input v-model="borrowForm.purpose" type="textarea" />
@@ -872,7 +990,6 @@ load()
         <el-form-item label="状态">
           <el-select v-model="equipmentForm.status">
             <el-option label="可用" value="available" />
-            <el-option label="借用中" value="borrowed" />
             <el-option label="维修中" value="maintenance" />
             <el-option label="已报废" value="scrapped" />
           </el-select>
@@ -925,6 +1042,29 @@ load()
   white-space: pre-wrap;
   word-break: break-word;
   font-family: inherit;
+}
+
+.qrcode-panel {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  min-height: 260px;
+}
+
+.qrcode-device-name {
+  font-weight: 700;
+  color: #1f2a44;
+  text-align: center;
+}
+
+.qrcode-image {
+  width: 240px;
+  height: 240px;
+  object-fit: contain;
+  border: 1px solid #d7dfec;
+  border-radius: 8px;
+  padding: 10px;
+  background: #ffffff;
 }
 
 .reservation-date-grid {

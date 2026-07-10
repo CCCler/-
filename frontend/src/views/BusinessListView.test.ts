@@ -10,10 +10,12 @@ const routeState = vi.hoisted(() => ({
 
 const apiMocks = vi.hoisted(() => ({
   list: vi.fn(),
+  createBorrow: vi.fn(),
   createReservation: vi.fn(),
   roomCalendar: vi.fn(),
   materialItems: vi.fn(),
   approveMaterialApplication: vi.fn(),
+  generateQRCode: vi.fn(),
 }))
 
 const authState = vi.hoisted(() => ({
@@ -37,8 +39,12 @@ vi.mock('vue-router', async () => {
 vi.mock('../api/modules', () => ({
   businessApi: {
     list: apiMocks.list,
+    createBorrow: apiMocks.createBorrow,
     createReservation: apiMocks.createReservation,
     roomCalendar: apiMocks.roomCalendar,
+  },
+  equipmentApi: {
+    generateQRCode: apiMocks.generateQRCode,
   },
   memberCApi: {
     materialItems: apiMocks.materialItems,
@@ -53,6 +59,10 @@ vi.mock('../stores/auth', () => ({
 }))
 
 enableAutoUnmount(afterEach)
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 function makePage(status: string) {
   return {
@@ -123,15 +133,19 @@ describe('BusinessListView', () => {
       routeState.current.meta.module = 'equipment'
     }
     apiMocks.list.mockReset()
+    apiMocks.createBorrow.mockReset()
     apiMocks.createReservation.mockReset()
     apiMocks.roomCalendar.mockReset()
     apiMocks.materialItems.mockReset()
     apiMocks.approveMaterialApplication.mockReset()
+    apiMocks.generateQRCode.mockReset()
     apiMocks.list.mockResolvedValue(makePage('available'))
+    apiMocks.createBorrow.mockResolvedValue({ borrowNo: 'BR-001', status: 'pending' })
     apiMocks.createReservation.mockResolvedValue({ id: 1, status: 'pending' })
     apiMocks.roomCalendar.mockResolvedValue([])
     apiMocks.materialItems.mockResolvedValue(makeMaterialPage())
     apiMocks.approveMaterialApplication.mockResolvedValue({ id: 1, status: 'approved' })
+    apiMocks.generateQRCode.mockResolvedValue('blob:qrcode')
     authState.userType = 'admin'
   })
 
@@ -151,7 +165,7 @@ describe('BusinessListView', () => {
 
     const actionGroups = wrapper.findAll('.business-actions')
     expect(actionGroups.length).toBeGreaterThan(0)
-    expect(actionGroups[0].findAll('button')).toHaveLength(4)
+    expect(actionGroups[0].findAll('button')).toHaveLength(5)
     expect(actionGroups[0].findAll('button').map((button) => button.classes())).toContainEqual(
       expect.arrayContaining(['el-button--warning']),
     )
@@ -202,6 +216,61 @@ describe('BusinessListView', () => {
     expect(wrapper.find('.reservation-date-grid').exists()).toBe(true)
     expect(wrapper.findAll('.reservation-slot-button')).toHaveLength(5)
     expect(wrapper.text()).not.toContain('2026-07-12T09:00:00')
+  })
+
+  it('submits equipment borrow requests with the selected date slot and purpose', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 6, 10, 7, 0, 0))
+
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+        },
+      },
+    })
+
+    await flushPromises()
+    await wrapper.find('.business-actions .el-button--success').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.reservation-date-grid').exists()).toBe(true)
+    expect(wrapper.findAll('.reservation-slot-button')).toHaveLength(5)
+
+    await wrapper.find('textarea').setValue('Course experiment')
+    await wrapper.find('.create-submit-button').trigger('click')
+    await flushPromises()
+
+    expect(apiMocks.createBorrow).toHaveBeenCalledWith({
+      equipmentId: 1,
+      startTime: '2026-07-10T08:00:00',
+      endTime: '2026-07-10T09:40:00',
+      purpose: 'Course experiment',
+    })
+  })
+
+  it('generates equipment QR codes from the row action', async () => {
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+        },
+      },
+    })
+
+    await flushPromises()
+    const qrcodeButton = wrapper.findAll('.business-actions button').find((button) => button.text().includes('二维码'))
+    expect(qrcodeButton).toBeTruthy()
+    await qrcodeButton!.trigger('click')
+    await flushPromises()
+
+    expect(apiMocks.generateQRCode).toHaveBeenCalledWith(1)
   })
 
   it('submits room reservations from the header action with the selected room', async () => {

@@ -15,12 +15,23 @@ import java.util.Map;
 
 @Mapper
 public interface BusinessMapper {
-
     @Select("""
         SELECT e.id,
                e.asset_no AS code,
                e.name,
-               e.status,
+               CASE
+                 WHEN e.status IN ('maintenance', 'scrapped') THEN e.status
+                 WHEN EXISTS (
+                   SELECT 1
+                   FROM equipment_borrow eb
+                   WHERE eb.deleted = 0
+                     AND eb.equipment_id = e.id
+                     AND eb.status = 'approved'
+                     AND eb.start_time <= NOW()
+                     AND eb.end_time > NOW()
+                 ) THEN 'borrowed'
+                 ELSE 'available'
+               END AS status,
                e.equipment_type AS equipmentType,
                e.model,
                r.name AS roomName,
@@ -34,7 +45,19 @@ public interface BusinessMapper {
             OR e.asset_no LIKE CONCAT('%', #{keyword}, '%')
             OR e.name LIKE CONCAT('%', #{keyword}, '%')
             OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
-          AND (#{status} IS NULL OR #{status} = '' OR e.status = #{status})
+          AND (#{status} IS NULL OR #{status} = '' OR CASE
+                 WHEN e.status IN ('maintenance', 'scrapped') THEN e.status
+                 WHEN EXISTS (
+                   SELECT 1
+                   FROM equipment_borrow eb
+                   WHERE eb.deleted = 0
+                     AND eb.equipment_id = e.id
+                     AND eb.status = 'approved'
+                     AND eb.start_time <= NOW()
+                     AND eb.end_time > NOW()
+                 ) THEN 'borrowed'
+                 ELSE 'available'
+               END = #{status})
         ORDER BY e.updated_at DESC
         LIMIT #{size} OFFSET #{offset}
         """)
@@ -50,7 +73,19 @@ public interface BusinessMapper {
             OR e.asset_no LIKE CONCAT('%', #{keyword}, '%')
             OR e.name LIKE CONCAT('%', #{keyword}, '%')
             OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
-          AND (#{status} IS NULL OR #{status} = '' OR e.status = #{status})
+          AND (#{status} IS NULL OR #{status} = '' OR CASE
+                 WHEN e.status IN ('maintenance', 'scrapped') THEN e.status
+                 WHEN EXISTS (
+                   SELECT 1
+                   FROM equipment_borrow eb
+                   WHERE eb.deleted = 0
+                     AND eb.equipment_id = e.id
+                     AND eb.status = 'approved'
+                     AND eb.start_time <= NOW()
+                     AND eb.end_time > NOW()
+                 ) THEN 'borrowed'
+                 ELSE 'available'
+               END = #{status})
         """)
     long countEquipment(@Param("keyword") String keyword, @Param("status") String status);
 
@@ -63,13 +98,28 @@ public interface BusinessMapper {
                e.name,
                e.equipment_type AS equipmentType,
                e.model,
-               e.status,
+               CASE
+                 WHEN e.status IN ('maintenance', 'scrapped') THEN e.status
+                 WHEN EXISTS (
+                   SELECT 1
+                   FROM equipment_borrow eb
+                   WHERE eb.deleted = 0
+                     AND eb.equipment_id = e.id
+                     AND eb.status = 'approved'
+                     AND eb.start_time <= NOW()
+                     AND eb.end_time > NOW()
+                 ) THEN 'borrowed'
+                 ELSE 'available'
+               END AS status,
                e.purchase_date AS purchaseDate,
                e.price,
                e.high_value AS highValue,
                e.manager_id AS managerId,
                u.real_name AS owner,
+               u.real_name AS manager,
+               e.qr_token AS qrToken,
                e.qrcode_url AS qrcodeUrl,
+               e.qr_image AS qrImage,
                e.image_file_id AS imageFileId,
                e.created_at AS createdAt,
                e.updated_at AS updatedAt
@@ -264,6 +314,56 @@ public interface BusinessMapper {
     String selectEquipmentStatus(@Param("id") Long id);
 
     @Select("""
+        SELECT e.id,
+               e.name,
+               e.asset_no AS assetNo,
+               e.equipment_type AS type,
+               e.equipment_type AS equipmentType,
+               e.model,
+               r.name AS roomName,
+               CASE
+                 WHEN e.status IN ('maintenance', 'scrapped') THEN e.status
+                 WHEN EXISTS (
+                   SELECT 1
+                   FROM equipment_borrow eb
+                   WHERE eb.deleted = 0
+                     AND eb.equipment_id = e.id
+                     AND eb.status = 'approved'
+                     AND eb.start_time <= NOW()
+                     AND eb.end_time > NOW()
+                 ) THEN 'borrowed'
+                 ELSE 'available'
+               END AS status,
+               u.real_name AS manager,
+               u.real_name AS owner,
+               e.qrcode_url AS qrUrl,
+               e.qr_image AS qrImage,
+               NULL AS image,
+               CONCAT('型号：', IFNULL(e.model, '未登记'), '；资产编号：', e.asset_no) AS description
+        FROM lab_equipment e
+        LEFT JOIN lab_room r ON r.id = e.room_id
+        LEFT JOIN sys_user u ON u.id = e.manager_id
+        WHERE e.deleted = 0 AND e.qr_token = #{token}
+        """)
+    Map<String, Object> selectEquipmentByQrToken(@Param("token") String token);
+
+    @Select("""
+        SELECT mo.id,
+               mo.order_no AS orderNo,
+               DATE_FORMAT(mo.created_at, '%Y-%m-%d %H:%i') AS time,
+               mo.fault_desc AS faultDesc,
+               mo.priority,
+               mo.status,
+               su.real_name AS handler,
+               mo.result
+        FROM maintenance_order mo
+        LEFT JOIN sys_user su ON su.id = mo.handler_id
+        WHERE mo.deleted = 0 AND mo.equipment_id = #{equipmentId}
+        ORDER BY mo.created_at DESC
+        """)
+    List<Map<String, Object>> selectMaintenanceHistory(@Param("equipmentId") Long equipmentId);
+
+    @Select("""
         SELECT eb.id,
                eb.borrow_no AS code,
                le.name AS name,
@@ -340,6 +440,17 @@ public interface BusinessMapper {
         """)
     int updateEquipmentStatus(@Param("id") Long id, @Param("status") String status,
                               @Param("operatorId") Long operatorId);
+
+    @Update("""
+        UPDATE lab_equipment
+        SET qr_token = #{token},
+            qrcode_url = #{qrUrl},
+            qr_image = #{qrImage},
+            updated_at = NOW()
+        WHERE deleted = 0 AND id = #{id}
+        """)
+    int updateEquipmentQrcode(@Param("id") Long id, @Param("token") String token,
+                              @Param("qrUrl") String qrUrl, @Param("qrImage") String qrImage);
 
     @Insert("""
         INSERT INTO maintenance_order

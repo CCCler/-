@@ -2,6 +2,7 @@ package com.hd.lab.business.controller;
 
 import com.hd.lab.business.dto.ApprovalRequest;
 import com.hd.lab.business.dto.BorrowRequest;
+import com.hd.lab.business.dto.EquipmentRepairRequest;
 import com.hd.lab.business.dto.MaintenanceOrderRequest;
 import com.hd.lab.business.dto.PageResult;
 import com.hd.lab.business.dto.ReservationRequest;
@@ -11,6 +12,9 @@ import com.hd.lab.common.ApiResponse;
 import com.hd.lab.security.LoginUser;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,6 +51,31 @@ public class BusinessController {
     @GetMapping("/equipment/{id}")
     public ApiResponse<Map<String, Object>> equipmentDetail(@PathVariable("id") Long id) {
         return ApiResponse.success(businessService.equipmentDetail(id));
+    }
+
+    @GetMapping(value = "/equipment/{id}/qrcode", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> equipmentQrcode(@PathVariable("id") Long id) {
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noCache())
+            .contentType(MediaType.IMAGE_PNG)
+            .body(businessService.generateEquipmentQrcode(id));
+    }
+
+    @GetMapping("/equipment/scan/{token}")
+    public ApiResponse<Map<String, Object>> scanEquipment(@PathVariable("token") String token) {
+        return ApiResponse.success(businessService.scanEquipment(token));
+    }
+
+    @GetMapping("/equipment/{id}/maintenance-history")
+    public ApiResponse<List<Map<String, Object>>> maintenanceHistory(@PathVariable("id") Long id) {
+        return ApiResponse.success(businessService.maintenanceHistory(id));
+    }
+
+    @PostMapping("/equipment/{id}/repair")
+    public ApiResponse<Map<String, Object>> createEquipmentRepair(@PathVariable("id") Long id,
+                                                                  @Valid @RequestBody EquipmentRepairRequest request,
+                                                                  @AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(businessService.createEquipmentRepair(id, request, loginUser.getUserId()));
     }
 
     @PostMapping("/equipment/borrow")
