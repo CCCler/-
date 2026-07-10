@@ -24,6 +24,12 @@ public final class MemberCRequests {
     ) {
     }
 
+    public record OpenTokenRequest(
+        @NotBlank String clientId,
+        @NotBlank String clientSecret
+    ) {
+    }
+
     public record SafetyEventRequest(
         Long roomId,
         @NotBlank String eventType,

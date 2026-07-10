@@ -8,8 +8,18 @@ const apiMocks = vi.hoisted(() => ({
   createIotReading: vi.fn(),
 }))
 
+const authState = vi.hoisted(() => ({
+  userType: 'admin',
+}))
+
 vi.mock('../api/modules', () => ({
   memberCApi: apiMocks,
+}))
+
+vi.mock('../stores/auth', () => ({
+  useAuthStore: () => ({
+    user: { userType: authState.userType },
+  }),
 }))
 
 describe('IotView', () => {
@@ -26,6 +36,7 @@ describe('IotView', () => {
       ],
     })
     apiMocks.iotHistory.mockResolvedValue([{ label: '07-09', value: 24.8 }])
+    authState.userType = 'admin'
   })
 
   it('renders realtime monitoring metrics', async () => {
@@ -48,5 +59,27 @@ describe('IotView', () => {
     expect(wrapper.text()).toContain('实时环境看板')
     expect(wrapper.text()).toContain('PM2.5')
     expect(wrapper.text()).toContain('VOC')
+  })
+
+  it('hides simulated reporting for student users', async () => {
+    authState.userType = 'student'
+    const wrapper = mount(IotView, {
+      global: {
+        directives: {
+          loading: {},
+        },
+        stubs: {
+          TrendChart: true,
+          ElButton: { template: '<button><slot /></button>' },
+          ElOption: true,
+          ElSelect: true,
+        },
+      },
+    })
+
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('刷新')
+    expect(wrapper.text()).not.toContain('模拟上报')
   })
 })

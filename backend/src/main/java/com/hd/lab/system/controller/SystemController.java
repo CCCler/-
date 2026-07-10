@@ -83,6 +83,16 @@ public class SystemController {
         return ApiResponse.success(systemService.apiLogs());
     }
 
+    @GetMapping("/api/api-clients")
+    public ApiResponse<List<Map<String, Object>>> apiClients() {
+        return ApiResponse.success(systemService.apiClients());
+    }
+
+    @GetMapping("/api/data-dictionaries")
+    public ApiResponse<List<Map<String, Object>>> dataDictionaries() {
+        return ApiResponse.success(systemService.dataDictionaries());
+    }
+
     @GetMapping("/api/system/health")
     public ApiResponse<Map<String, Object>> systemHealth() {
         return ApiResponse.success(systemService.health());

@@ -3,8 +3,10 @@ import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 import { memberCApi } from '../api/modules'
 import TrendChart from '../components/TrendChart.vue'
+import { useAuthStore } from '../stores/auth'
 import type { IotRealtime, TrendPoint } from '../types/api'
 
+const auth = useAuthStore()
 const roomCode = ref('LAB-B402')
 const realtime = ref<IotRealtime>({ metrics: [] })
 const history = ref<TrendPoint[]>([])
@@ -18,6 +20,7 @@ const metricLabels: Record<string, string> = {
   voc: 'VOC',
   power: '用电',
 }
+const canSimulateReading = computed(() => ['admin', 'manager', 'safety'].includes(auth.user?.userType ?? 'admin'))
 const metrics = computed(() =>
   realtime.value.metrics.map((item) => [metricLabels[item.metric] ?? item.metric, `${item.value}${item.unit === 'C' ? '°C' : item.unit ?? ''}`]),
 )
@@ -35,6 +38,10 @@ async function load() {
 }
 
 async function simulateReading() {
+  if (!canSimulateReading.value) {
+    ElMessage.info('当前角色只能查看环境数据')
+    return
+  }
   submitLoading.value = true
   try {
     const value = Number((24 + Math.random() * 8).toFixed(1))
@@ -69,7 +76,7 @@ onMounted(load)
           <el-option label="物联网安全实验室B402" value="LAB-B402" />
         </el-select>
         <el-button :loading="loading" @click="load">刷新</el-button>
-        <el-button type="primary" :loading="submitLoading" @click="simulateReading">模拟上报</el-button>
+        <el-button v-if="canSimulateReading" type="primary" :loading="submitLoading" @click="simulateReading">模拟上报</el-button>
       </div>
     </div>
 

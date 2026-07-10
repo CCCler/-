@@ -108,7 +108,10 @@ public interface SystemManagementMapper {
     int insertRolePermission(@Param("roleId") Long roleId, @Param("permissionId") Long permissionId);
 
     @Select("""
-        SELECT l.id, l.method, l.path, l.status_code AS status, l.cost_ms AS costMs, l.created_at AS createdAt,
+        SELECT l.id, c.client_code AS clientId, l.path AS endpoint, l.method,
+               l.status_code AS status, l.status_code AS statusCode,
+               l.cost_ms AS costMs, l.cost_ms AS durationMs,
+               l.created_at AS createdAt, l.created_at AS calledAt,
                c.client_name AS operator
         FROM api_log l
         LEFT JOIN api_client c ON c.id = l.client_id
@@ -116,6 +119,34 @@ public interface SystemManagementMapper {
         LIMIT 50
         """)
     List<Map<String, Object>> selectApiLogs();
+
+    @Select("""
+        SELECT c.id, c.client_code AS clientId, c.client_name AS systemName,
+               COALESCE((
+                   SELECT CONCAT(l.method, ' ', l.path)
+                   FROM api_log l
+                   WHERE l.client_id = c.id
+                   ORDER BY l.created_at DESC, l.id DESC
+                   LIMIT 1
+               ), '-') AS recentEndpoint,
+               CASE c.status WHEN 'enabled' THEN '启用' WHEN 'disabled' THEN '停用' ELSE c.status END AS status,
+               c.created_at AS createdAt,
+               c.updated_at AS updatedAt
+        FROM api_client c
+        WHERE c.deleted = 0
+        ORDER BY c.id
+        """)
+    List<Map<String, Object>> selectApiClients();
+
+    @Select("""
+        SELECT MIN(id) AS id, dict_type AS dictCode, dict_type AS dictName,
+               COUNT(*) AS itemCount,
+               SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END) AS enabledCount
+        FROM data_dictionary
+        GROUP BY dict_type
+        ORDER BY dict_type
+        """)
+    List<Map<String, Object>> selectDataDictionaries();
 
     @Select("SELECT 1")
     Integer pingDatabase();

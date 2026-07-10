@@ -27,6 +27,23 @@ http.interceptors.request.use((config) => {
   return config
 })
 
+http.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (axios.isAxiosError(error)) {
+      const response = error.response
+      const data = response?.data as Partial<ApiResponse<unknown>> | undefined
+      if (typeof data?.message === 'string') {
+        return Promise.reject(
+          new ApiBusinessError(data.message, Number(data.code ?? response?.status ?? -1), data.traceId ?? ''),
+        )
+      }
+    }
+
+    return Promise.reject(error)
+  },
+)
+
 export function makeApiResponse<T>(data: T): ApiResponse<T> {
   return makeMockResponse(data)
 }
