@@ -199,6 +199,7 @@ describe('PanoramaExplorer', () => {
       id: 1,
       sceneNo: 'PANO-2026-001',
       sceneName: 'A301 lab scene',
+      coverUrl: '/models/hemical_laboratory.glb',
       roomName: 'A301',
       location: 'teaching building',
       hotspots: [
@@ -247,11 +248,27 @@ describe('PanoramaExplorer', () => {
     expect(apiMocks.panoramaScene).toHaveBeenCalledWith(1)
     expect(wrapper.text()).toContain('A301 lab scene')
     expect(gltfLoaderMocks.loadAsync).toHaveBeenCalledTimes(1)
-    expect(gltfLoaderMocks.loadAsync).toHaveBeenCalledWith('/models/lab.glb')
+    expect(gltfLoaderMocks.loadAsync).toHaveBeenCalledWith('/models/hemical_laboratory.glb')
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('用于实验过程中有害气体、挥发性化学物质的局部排风与安全防护。')
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('EQ-LAB-FH-001')
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('chemical-fume-hood')
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('lab.glb')
+  })
+
+  it('falls back to the bundled lab model when the scene has no resource URL', async () => {
+    apiMocks.panoramaScene.mockResolvedValue({
+      id: 1,
+      sceneNo: 'PANO-2026-001',
+      sceneName: 'A301 lab scene',
+      roomName: 'A301',
+      location: 'teaching building',
+      hotspots: [],
+    })
+
+    mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(gltfLoaderMocks.loadAsync).toHaveBeenCalledWith('/models/lab.glb')
   })
 
   it('uses a compact hotspot selector with the device card directly below it', async () => {

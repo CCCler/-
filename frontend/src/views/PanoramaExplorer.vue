@@ -113,7 +113,8 @@ async function rebuildLabScene() {
     .forEach((child) => threeScene?.remove(child))
 
   try {
-    const laboratory = await loadModel(labModelUrl)
+    const modelUrl = sceneDetail.value?.coverUrl?.trim() || labModelUrl
+    const laboratory = await loadModel(modelUrl)
     const laboratoryRoot = SkeletonUtils.clone(laboratory)
     laboratoryRoot.userData.layer = 'lab'
     threeScene.add(laboratoryRoot)
