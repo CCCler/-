@@ -11,6 +11,7 @@ const routeState = vi.hoisted(() => ({
 const apiMocks = vi.hoisted(() => ({
   list: vi.fn(),
   createBorrow: vi.fn(),
+  createMaintenanceOrder: vi.fn(),
   createReservation: vi.fn(),
   roomCalendar: vi.fn(),
   materialItems: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock('../api/modules', () => ({
   businessApi: {
     list: apiMocks.list,
     createBorrow: apiMocks.createBorrow,
+    createMaintenanceOrder: apiMocks.createMaintenanceOrder,
     createReservation: apiMocks.createReservation,
     roomCalendar: apiMocks.roomCalendar,
   },
@@ -134,6 +136,7 @@ describe('BusinessListView', () => {
     }
     apiMocks.list.mockReset()
     apiMocks.createBorrow.mockReset()
+    apiMocks.createMaintenanceOrder.mockReset()
     apiMocks.createReservation.mockReset()
     apiMocks.roomCalendar.mockReset()
     apiMocks.materialItems.mockReset()
@@ -141,6 +144,7 @@ describe('BusinessListView', () => {
     apiMocks.generateQRCode.mockReset()
     apiMocks.list.mockResolvedValue(makePage('available'))
     apiMocks.createBorrow.mockResolvedValue({ borrowNo: 'BR-001', status: 'pending' })
+    apiMocks.createMaintenanceOrder.mockResolvedValue({ orderNo: 'MO-001', status: 'pending' })
     apiMocks.createReservation.mockResolvedValue({ id: 1, status: 'pending' })
     apiMocks.roomCalendar.mockResolvedValue([])
     apiMocks.materialItems.mockResolvedValue(makeMaterialPage())
@@ -169,6 +173,25 @@ describe('BusinessListView', () => {
     expect(actionGroups[0].findAll('button').map((button) => button.classes())).toContainEqual(
       expect.arrayContaining(['el-button--warning']),
     )
+  })
+
+  it('uses one shared bottom slider for administrator equipment actions', async () => {
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+        },
+      },
+    })
+
+    await flushPromises()
+
+    const sliders = wrapper.findAll('.business-action-global-slider input[type="range"]')
+    expect(sliders.length).toBeLessThanOrEqual(1)
+    expect(wrapper.findAll('.business-actions input[type="range"]')).toHaveLength(0)
   })
 
   it('uses a stable table row key so status cells do not get reused across refreshed records', async () => {
@@ -273,6 +296,43 @@ describe('BusinessListView', () => {
     expect(apiMocks.generateQRCode).toHaveBeenCalledWith(1)
   })
 
+  it('allows student users to submit equipment repair requests without status controls', async () => {
+    authState.userType = 'student'
+
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+        },
+      },
+    })
+
+    await flushPromises()
+
+    const repairButton = wrapper.findAll('.business-actions button').find((button) => button.text().includes('报修'))
+    expect(repairButton).toBeTruthy()
+    expect(wrapper.find('.business-actions .el-button--warning').exists()).toBe(false)
+
+    await repairButton!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('设备报修')
+    expect(wrapper.text()).not.toContain('可用')
+
+    await wrapper.find('textarea').setValue('Screen does not power on')
+    await wrapper.find('.equipment-action-submit-button').trigger('click')
+    await flushPromises()
+
+    expect(apiMocks.createMaintenanceOrder).toHaveBeenCalledWith({
+      equipmentId: 1,
+      faultDesc: 'Screen does not power on',
+      priority: 'normal',
+    })
+  })
+
   it('submits room reservations from the header action with the selected room', async () => {
     if (routeState.current) {
       routeState.current.meta.title = 'Rooms'
@@ -313,6 +373,8 @@ describe('BusinessListView', () => {
   })
 
   it('disables occupied room reservation slots', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 6, 10, 22, 0, 0))
     if (routeState.current) {
       routeState.current.meta.title = 'Rooms'
       routeState.current.meta.module = 'rooms'

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import * as Icons from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import type { ComponentPublicInstance } from 'vue'
 import { useRoute } from 'vue-router'
 import { ApiBusinessError } from '../api/client'
 import { businessApi, equipmentApi, memberCApi } from '../api/modules'
@@ -66,6 +67,8 @@ const roomCalendar = ref<Record<string, unknown>[]>([])
 const roomCalendarLoading = ref(false)
 const materialOptions = ref<BusinessRecord[]>([])
 const materialOptionsLoading = ref(false)
+const globalActionScroll = reactive({ left: 0, max: 0 })
+const actionViewports = new Map<string, HTMLElement>()
 
 const borrowForm = reactive({
   purpose: '',
@@ -168,6 +171,59 @@ const detailItems = computed(() =>
 
 function businessRowKey(row: BusinessRecord) {
   return `${moduleName.value}:${row.id}:${row.code}`
+}
+
+function setActionViewport(row: BusinessRecord, element: Element | ComponentPublicInstance | null) {
+  const key = businessRowKey(row)
+  if (element instanceof HTMLElement) {
+    if (actionViewports.get(key) === element) return
+    actionViewports.set(key, element)
+    updateGlobalActionSlider()
+  } else {
+    actionViewports.delete(key)
+    updateGlobalActionSlider()
+  }
+}
+
+function updateGlobalActionSlider() {
+  nextTick(() => {
+    const max = Math.max(
+      0,
+      ...Array.from(actionViewports.values()).map((viewport) => viewport.scrollWidth - viewport.clientWidth),
+    )
+    const left = Math.min(globalActionScroll.left, max)
+    if (globalActionScroll.left !== left) {
+      globalActionScroll.left = left
+    }
+    if (globalActionScroll.max !== max) {
+      globalActionScroll.max = max
+    }
+    applyGlobalActionScroll(left)
+  })
+}
+
+function applyGlobalActionScroll(left = globalActionScroll.left) {
+  actionViewports.forEach((viewport) => {
+    const max = Math.max(0, viewport.scrollWidth - viewport.clientWidth)
+    const nextLeft = Math.min(left, max)
+    if (Math.abs(viewport.scrollLeft - nextLeft) > 1) {
+      viewport.scrollTo({ left: nextLeft, behavior: 'auto' })
+    }
+  })
+}
+
+function syncActionSlider(event: Event) {
+  const viewport = event.currentTarget as HTMLElement
+  const nextLeft = Math.min(viewport.scrollLeft, globalActionScroll.max)
+  if (Math.abs(globalActionScroll.left - nextLeft) <= 1) return
+  globalActionScroll.left = nextLeft
+  applyGlobalActionScroll(nextLeft)
+}
+
+function slideAllActionRows(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  globalActionScroll.left = value
+  applyGlobalActionScroll(value)
 }
 
 function toTime(value: unknown) {
@@ -336,6 +392,7 @@ async function load() {
     })
     if (requestId === loadRequestId && requestedModule === moduleName.value) {
       page.value = nextPage
+      updateGlobalActionSlider()
     }
   } finally {
     if (requestId === loadRequestId) {
@@ -487,10 +544,6 @@ async function openCreate() {
 }
 
 function openEquipmentAction(row: BusinessRecord) {
-  if (!canManageEquipment.value) {
-    ElMessage.info('当前角色不能维护设备状态')
-    return
-  }
   if (moduleName.value !== 'equipment') {
     ElMessage.info('场地信息暂不支持编辑，请使用预约和审批流程')
     return
@@ -626,6 +679,10 @@ function openCreateForRow(row: BusinessRecord) {
 
 async function submitEquipmentAction() {
   if (!currentRow.value) return
+  if (!canManageEquipment.value && !equipmentForm.faultDesc.trim()) {
+    ElMessage.warning('请填写故障描述')
+    return
+  }
   actionLoading.value = true
   try {
     if (equipmentForm.faultDesc.trim()) {
@@ -689,6 +746,9 @@ watch(
 watch(moduleName, () => {
   page.value = { records: [], total: 0, page: 1, size: 10 }
   currentRow.value = null
+  globalActionScroll.left = 0
+  globalActionScroll.max = 0
+  actionViewports.clear()
   reset()
 })
 
@@ -734,54 +794,72 @@ load()
             <span>{{ row.latestReservationSummary || '暂无预约' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="380">
+        <el-table-column label="操作" fixed="right" width="300">
           <template #default="{ row }">
-            <div class="business-actions">
-              <el-button plain size="small" type="primary" :icon="Icons.View" @click="openDetail(row)">查看</el-button>
-              <el-button
-                v-if="moduleName !== 'safety' && canRequestResource"
-                plain
-                size="small"
-                type="success"
-                :icon="Icons.Plus"
-                @click="openCreateForRow(row)"
+            <div class="business-actions-shell">
+              <div
+                :ref="(element) => setActionViewport(row, element)"
+                class="business-actions-viewport"
+                @scroll="syncActionSlider($event)"
               >
-                {{ moduleName === 'equipment' ? '借用' : moduleName === 'rooms' ? '预约' : '领用' }}
-              </el-button>
-              <el-button
-                v-if="moduleName === 'equipment' && canManageEquipment"
-                plain
-                size="small"
-                type="primary"
-                :icon="Icons.EditPen"
-                @click="openEquipmentAction(row)"
-              >
-                {{ moduleName === 'equipment' ? '状态/维修' : '编辑' }}
-              </el-button>
-              <el-button
-                v-if="canApproveCurrent"
-                plain
-                size="small"
-                type="warning"
-                :icon="Icons.Finished"
-                @click="openApproval(row)"
-              >
-                审批
-              </el-button>
-              <el-button
-                v-if="moduleName === 'equipment'"
-                plain
-                size="small"
-                type="info"
-                :icon="Icons.Grid"
-                @click="openQrcode(row)"
-              >
-                二维码
-              </el-button>
+                <div class="business-actions">
+                  <el-button plain size="small" type="primary" :icon="Icons.View" @click="openDetail(row)">查看</el-button>
+                  <el-button
+                    v-if="moduleName !== 'safety' && canRequestResource"
+                    plain
+                    size="small"
+                    type="success"
+                    :icon="Icons.Plus"
+                    @click="openCreateForRow(row)"
+                  >
+                    {{ moduleName === 'equipment' ? '借用' : moduleName === 'rooms' ? '预约' : '领用' }}
+                  </el-button>
+                  <el-button
+                    v-if="moduleName === 'equipment' && canRequestResource"
+                    plain
+                    size="small"
+                    type="primary"
+                    :icon="Icons.EditPen"
+                    @click="openEquipmentAction(row)"
+                  >
+                    {{ canManageEquipment ? '状态/维修' : '报修' }}
+                  </el-button>
+                  <el-button
+                    v-if="canApproveCurrent"
+                    plain
+                    size="small"
+                    type="warning"
+                    :icon="Icons.Finished"
+                    @click="openApproval(row)"
+                  >
+                    审批
+                  </el-button>
+                  <el-button
+                    v-if="moduleName === 'equipment'"
+                    plain
+                    size="small"
+                    type="info"
+                    :icon="Icons.Grid"
+                    @click="openQrcode(row)"
+                  >
+                    二维码
+                  </el-button>
+                </div>
+              </div>
             </div>
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="moduleName === 'equipment' && globalActionScroll.max > 0" class="business-action-global-slider">
+        <input
+          aria-label="所有设备操作按钮滑块"
+          :max="globalActionScroll.max"
+          min="0"
+          type="range"
+          :value="globalActionScroll.left"
+          @input="slideAllActionRows($event)"
+        />
+      </div>
     </el-card>
 
     <el-drawer v-model="detailVisible" :title="detailTitle" size="420px">
@@ -982,12 +1060,12 @@ load()
       </template>
     </el-dialog>
 
-    <el-dialog v-model="equipmentActionVisible" title="设备状态 / 维修" width="520px">
+    <el-dialog v-model="equipmentActionVisible" :title="canManageEquipment ? '设备状态 / 维修' : '设备报修'" width="520px">
       <el-form label-width="90px">
         <el-form-item label="设备">
           <el-input :model-value="currentRow ? `${currentRow.code} / ${currentRow.name}` : ''" disabled />
         </el-form-item>
-        <el-form-item label="状态">
+        <el-form-item v-if="canManageEquipment" label="状态">
           <el-select v-model="equipmentForm.status">
             <el-option label="可用" value="available" />
             <el-option label="维修中" value="maintenance" />
@@ -995,7 +1073,11 @@ load()
           </el-select>
         </el-form-item>
         <el-form-item label="故障描述">
-          <el-input v-model="equipmentForm.faultDesc" type="textarea" placeholder="填写后会创建维修工单；留空则只修改状态" />
+          <el-input
+            v-model="equipmentForm.faultDesc"
+            type="textarea"
+            :placeholder="canManageEquipment ? '填写后会创建维修工单；留空则只修改状态' : '请描述设备故障，提交后生成维修工单'"
+          />
         </el-form-item>
         <el-form-item label="优先级">
           <el-select v-model="equipmentForm.priority">
@@ -1007,7 +1089,7 @@ load()
       </el-form>
       <template #footer>
         <el-button @click="equipmentActionVisible = false">取消</el-button>
-        <el-button type="primary" :loading="actionLoading" @click="submitEquipmentAction">提交</el-button>
+        <el-button class="equipment-action-submit-button" type="primary" :loading="actionLoading" @click="submitEquipmentAction">提交</el-button>
       </template>
     </el-dialog>
 
@@ -1042,6 +1124,87 @@ load()
   white-space: pre-wrap;
   word-break: break-word;
   font-family: inherit;
+}
+
+.business-actions-shell {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+}
+
+.business-actions-viewport {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-behavior: auto;
+  border-radius: 8px;
+}
+
+.business-actions-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.business-action-global-slider {
+  display: grid;
+  grid-template-columns: minmax(180px, 360px);
+  align-items: center;
+  justify-content: end;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(17, 24, 39, 0.18);
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(248, 250, 252, 0.96), rgba(229, 231, 235, 0.9));
+}
+
+.business-action-global-slider input[type='range'] {
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+}
+
+.business-action-global-slider input[type='range']::-webkit-slider-runnable-track {
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d1d5db, #111827);
+}
+
+.business-action-global-slider input[type='range']::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -5.5px;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  appearance: none;
+  background: #111827;
+  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.14);
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.business-action-global-slider input[type='range']:hover::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 5px rgba(17, 24, 39, 0.18);
+}
+
+.business-action-global-slider input[type='range']::-moz-range-track {
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d1d5db, #111827);
+}
+
+.business-action-global-slider input[type='range']::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #111827;
+  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.14);
 }
 
 .qrcode-panel {
