@@ -14,6 +14,10 @@ export const useAuthStore = defineStore('auth', {
   getters: {
     isAuthenticated: (state) => Boolean(state.token),
     can: (state) => (permission: string) => state.permissions.includes(permission),
+    hasRole: (state) => (...userTypes: string[]) => {
+      const t = state.user?.userType
+      return t ? userTypes.includes(t) : false
+    },
   },
   actions: {
     async login(request: LoginRequest) {

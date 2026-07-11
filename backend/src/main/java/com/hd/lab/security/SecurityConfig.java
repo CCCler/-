@@ -50,8 +50,21 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authenticationProvider(authenticationProvider())
             .authorizeHttpRequests(authorize -> authorize
-                .requestMatchers("/api/auth/login", "/api/auth/register", "/api/health", "/api/open/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/equipment/scan/**", "/api/equipment/*/maintenance-history").permitAll()
+                    .authorizeHttpRequests(authorize -> authorize
+                            .requestMatchers(
+                                    "/api/auth/login",
+                                    "/api/auth/register",
+                                    "/api/health",
+                                    "/api/open/**",
+                                    "/api/eln/files/**"
+                            ).permitAll()
+                            .requestMatchers(
+                                    HttpMethod.GET,
+                                    "/api/equipment/scan/**",
+                                    "/api/equipment/*/maintenance-history"
+                            ).permitAll()
+                            .requestMatchers("/api/**").authenticated()
+                            .anyRequest().permitAll())
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll())
             .exceptionHandling(exceptions -> exceptions

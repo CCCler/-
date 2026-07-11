@@ -235,7 +235,9 @@ export interface ReportExportPayload {
 
 export type ExtensionModuleKey = 'sample' | 'eln' | 'research' | 'panorama' | 'integration' | 'deployment'
 
+
 export type ExtensionStatus = string
+
 
 export interface ExtensionFeature {
   title: string
