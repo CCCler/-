@@ -38,6 +38,7 @@ const items: OrbitalItem[] = [
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('RadialOrbitalTimeline', () => {
@@ -130,5 +131,25 @@ describe('RadialOrbitalTimeline', () => {
 
     await wrapper.get('[data-testid="orbital-background"]').trigger('click')
     expect(stage.attributes('data-auto-rotate')).toBe('true')
+  })
+
+  it('keeps dashboard motion enabled when the operating system requests reduced motion', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
+      matches: true,
+      media: '(prefers-reduced-motion: reduce)',
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }))
+    const wrapper = mount(RadialOrbitalTimeline, { props: { items } })
+
+    expect(wrapper.get('[data-testid="orbital-center"]').attributes('data-breathing')).toBe('true')
+    expect(wrapper.get('[data-testid="orbital-stage"]').attributes('data-auto-rotate')).toBe('true')
+
+    await wrapper.get('[data-node-id="2"] button').trigger('click')
+    expect(wrapper.get('[data-testid="orbital-stage"]').attributes('data-aligning')).toBe('true')
   })
 })

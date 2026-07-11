@@ -26,16 +26,14 @@ const ORBIT_RADIUS = 190
 const activeNodeId = ref<number | null>(null)
 const hoveredNodeId = ref<number | null>(null)
 const rotationAngle = ref(0)
-const reduceMotion = ref(false)
 const aligning = ref(false)
 const targetAngle = ref<number | null>(null)
 let animationFrame: number | null = null
 let previousTimestamp = 0
-let motionQuery: MediaQueryList | null = null
 let alignmentStartAngle = 0
 let alignmentStartTime: number | null = null
 
-const autoRotate = computed(() => activeNodeId.value === null && !reduceMotion.value)
+const autoRotate = computed(() => activeNodeId.value === null)
 const nodeCount = computed(() => props.items.length)
 
 const nodeGeometry = computed(() =>
@@ -103,12 +101,6 @@ function toggleNode(id: number) {
   alignmentStartAngle = rotationAngle.value
   alignmentStartTime = null
 
-  if (reduceMotion.value) {
-    rotationAngle.value = destination
-    aligning.value = false
-    return
-  }
-
   aligning.value = true
 }
 
@@ -145,22 +137,12 @@ function animate(timestamp: number) {
   animationFrame = window.requestAnimationFrame(animate)
 }
 
-function updateMotionPreference(event?: MediaQueryListEvent) {
-  reduceMotion.value = event?.matches ?? motionQuery?.matches ?? false
-}
-
 onMounted(() => {
-  motionQuery = typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)')
-    : null
-  updateMotionPreference()
-  motionQuery?.addEventListener?.('change', updateMotionPreference)
   animationFrame = window.requestAnimationFrame(animate)
 })
 
 onBeforeUnmount(() => {
   if (animationFrame !== null) window.cancelAnimationFrame(animationFrame)
-  motionQuery?.removeEventListener?.('change', updateMotionPreference)
 })
 </script>
 
@@ -204,7 +186,7 @@ onBeforeUnmount(() => {
         <div
           class="orbital-center"
           data-testid="orbital-center"
-          :data-breathing="String(!reduceMotion)"
+          data-breathing="true"
           aria-hidden="true"
         >
           <span class="center-core" />
@@ -623,16 +605,4 @@ onBeforeUnmount(() => {
   .node-detail { width: 205px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .orbit-ring,
-  .orbit-scan,
-  .orbital-center,
-  .orbital-center::before,
-  .center-core,
-  .node-pulse { animation: none !important; }
-  .rotating-plane,
-  .node-counter-rotation,
-  .node-trigger,
-  .relation-map line { transition: none; }
-}
 </style>
