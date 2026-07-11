@@ -427,7 +427,7 @@ describe('BusinessListView', () => {
   it('disables occupied room reservation slots', async () => {
     vi.useFakeTimers()
 
-    vi.setSystemTime(new Date(2026, 6, 10, 22, 0, 0))
+    vi.setSystemTime(new Date(2026, 6, 10, 6, 0, 0))
 
     if (routeState.current) {
       routeState.current.meta.title = 'Rooms'
@@ -536,7 +536,9 @@ describe('BusinessListView', () => {
 
     const safetyRequest = deferredPage('assigned')
     const roomsRequest = deferredPage('open')
-    apiMocks.list.mockReturnValueOnce(safetyRequest.promise).mockReturnValueOnce(roomsRequest.promise)
+    apiMocks.list.mockImplementation((module: string) => (
+      module === 'safety' ? safetyRequest.promise : roomsRequest.promise
+    ))
 
     const wrapper = mount(BusinessListView, {
       global: {

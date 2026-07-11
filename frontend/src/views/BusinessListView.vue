@@ -860,7 +860,6 @@ load(1)
           </template>
         </el-table-column>
       </el-table>
-<<<<<<< HEAD
       <div v-if="moduleName === 'equipment' && globalActionScroll.max > 0" class="business-action-global-slider">
         <input
           aria-label="所有设备操作按钮滑块"
@@ -869,7 +868,8 @@ load(1)
           type="range"
           :value="globalActionScroll.left"
           @input="slideAllActionRows($event)"
-=======
+        />
+      </div>
       <div class="business-pagination">
         <span class="business-pagination__total">共 {{ page.total }} 条</span>
         <el-pagination
@@ -880,7 +880,6 @@ load(1)
           :total="page.total"
           :hide-on-single-page="false"
           @current-change="handlePageChange"
->>>>>>> 0b6b2d241a1193d6a44cb92dfbc92a73639f942a
         />
       </div>
     </el-card>
