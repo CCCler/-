@@ -379,15 +379,16 @@ async function loadMaterialOptions() {
   }
 }
 
-async function load() {
+async function load(targetPage = page.value.page || 1) {
   const requestId = ++loadRequestId
   const requestedModule = moduleName.value
+  const requestedPage = Math.max(Number(targetPage) || 1, 1)
   loading.value = true
   try {
     const nextPage = await businessApi.list(requestedModule, {
       keyword: query.keyword,
       status: query.status,
-      page: 1,
+      page: requestedPage,
       size: 10,
     })
     if (requestId === loadRequestId && requestedModule === moduleName.value) {
@@ -401,10 +402,18 @@ async function load() {
   }
 }
 
+function search() {
+  load(1)
+}
+
 function reset() {
   query.keyword = ''
   query.status = ''
-  load()
+  load(1)
+}
+
+function handlePageChange(nextPage: number) {
+  load(nextPage)
 }
 
 function resetForms() {
@@ -750,9 +759,10 @@ watch(moduleName, () => {
   globalActionScroll.max = 0
   actionViewports.clear()
   reset()
+  search()
 })
 
-load()
+load(1)
 </script>
 
 <template>
@@ -767,7 +777,7 @@ load()
       </PermissionButton>
     </div>
 
-    <SearchPanel @search="load" @reset="reset">
+    <SearchPanel @search="search" @reset="reset">
       <el-form-item label="关键词">
         <el-input v-model="query.keyword" placeholder="编号 / 名称 / 负责人" />
       </el-form-item>
@@ -850,6 +860,7 @@ load()
           </template>
         </el-table-column>
       </el-table>
+<<<<<<< HEAD
       <div v-if="moduleName === 'equipment' && globalActionScroll.max > 0" class="business-action-global-slider">
         <input
           aria-label="所有设备操作按钮滑块"
@@ -858,6 +869,18 @@ load()
           type="range"
           :value="globalActionScroll.left"
           @input="slideAllActionRows($event)"
+=======
+      <div class="business-pagination">
+        <span class="business-pagination__total">共 {{ page.total }} 条</span>
+        <el-pagination
+          background
+          layout="prev, pager, next, jumper"
+          :current-page="page.page"
+          :page-size="10"
+          :total="page.total"
+          :hide-on-single-page="false"
+          @current-change="handlePageChange"
+>>>>>>> 0b6b2d241a1193d6a44cb92dfbc92a73639f942a
         />
       </div>
     </el-card>
@@ -934,8 +957,9 @@ load()
           <el-form-item label="实验室">
             <el-select
               v-model="reservationForm.roomId"
-              class="reservation-room-select"
+              class="reservation-room-select lab-glass-select"
               placeholder="请选择实验室"
+              popper-class="lab-glass-select-popper"
               :loading="roomOptionsLoading"
               style="width: 100%"
             >
@@ -970,7 +994,7 @@ load()
           </el-form-item>
           <el-form-item label="结束时间">
             <template #label>预约时段</template>
-            <div class="reservation-slot-group">
+            <div class="reservation-slot-group room-reservation-slot-group">
               <button
                 v-for="(slot, index) in reservationTimeSlots"
                 :key="slot.label"
@@ -1033,8 +1057,9 @@ load()
           <el-form-item label="耗材ID">
             <el-select
               v-model="materialForm.materialId"
-              class="material-item-select"
+              class="material-item-select lab-glass-select"
               placeholder="请选择耗材"
+              popper-class="lab-glass-select-popper"
               :loading="materialOptionsLoading"
               style="width: 100%"
             >

@@ -1,5 +1,6 @@
 package com.hd.lab.research.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -27,7 +28,9 @@ public final class ResearchRequests {
         String projectNo,
         String activityName,
         String title,
+        @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
         LocalDateTime startTime,
+        @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
         LocalDateTime endTime,
         List<String> resources
     ) {

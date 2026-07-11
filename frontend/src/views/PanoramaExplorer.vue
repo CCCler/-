@@ -3,10 +3,13 @@ import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as THREE from 'three'
+import { gsap } from 'gsap'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { extensionApi } from '../api/modules'
 import type { PanoramaHotspot, PanoramaScene } from '../types/api'
+import { calculateFallbackFocus, calculateObjectFocus, parseHotspotPosition } from './panoramaCameraFocus'
 import { labModelUrl } from './panoramaModels'
 
 type SceneDetail = PanoramaScene & { hotspots: PanoramaHotspot[] }
@@ -24,13 +27,9 @@ const canvasHost = ref<HTMLElement>()
 let threeScene: THREE.Scene | null = null
 let camera: THREE.PerspectiveCamera | null = null
 let renderer: THREE.WebGLRenderer | null = null
+let controls: OrbitControls | null = null
+let focusTimeline: gsap.core.Timeline | null = null
 let animationId = 0
-let dragging = false
-let lastPointerX = 0
-let lastPointerY = 0
-let yaw = -0.45
-let pitch = 0.45
-let distance = 7.5
 const interactiveObjects: THREE.Object3D[] = []
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
@@ -82,14 +81,21 @@ function initThree() {
   threeScene.add(keyLight)
 
   camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100)
+  camera.position.set(-2.94, 3.26, 6.08)
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   canvasHost.value.appendChild(renderer.domElement)
 
-  canvasHost.value.addEventListener('pointerdown', onPointerDown)
-  window.addEventListener('pointermove', onPointerMove)
-  window.addEventListener('pointerup', onPointerUp)
-  canvasHost.value.addEventListener('wheel', onWheel, { passive: false })
+  controls = new OrbitControls(camera, renderer.domElement)
+  controls.enableDamping = true
+  controls.minDistance = 0.5
+  controls.maxDistance = 12
+  controls.minPolarAngle = 0.16
+  controls.maxPolarAngle = 1.15
+  controls.target.set(0, 0.7, 0)
+  controls.addEventListener('start', stopFocusAnimation)
+  controls.update()
+
   canvasHost.value.addEventListener('click', onCanvasClick)
   window.addEventListener('resize', resizeRenderer)
 
@@ -111,6 +117,7 @@ async function rebuildLabScene() {
     const laboratoryRoot = SkeletonUtils.clone(laboratory)
     laboratoryRoot.userData.layer = 'lab'
     threeScene.add(laboratoryRoot)
+    if (selectedHotspot.value) focusHotspot(selectedHotspot.value)
   } catch (error) {
     modelError.value = error instanceof Error ? error.message : '模型加载失败'
     ElMessage.error(modelError.value)
@@ -129,6 +136,7 @@ function loadModel(url: string) {
 function selectHotspot(hotspot: PanoramaHotspot) {
   selectedHotspot.value = hotspot
   selectedHotspotId.value = hotspot.id
+  focusHotspot(hotspot)
 }
 
 function selectHotspotById(id: number | string) {
@@ -139,12 +147,53 @@ function selectHotspotById(id: number | string) {
   }
 }
 
-function updateCamera() {
-  if (!camera) return
-  const y = Math.sin(pitch) * distance
-  const radius = Math.cos(pitch) * distance
-  camera.position.set(Math.sin(yaw) * radius, y, Math.cos(yaw) * radius)
-  camera.lookAt(0, 0.7, 0)
+function stopFocusAnimation() {
+  focusTimeline?.kill()
+  focusTimeline = null
+}
+
+function focusHotspot(hotspot: PanoramaHotspot) {
+  if (!threeScene || !camera || !controls) return
+
+  let pose = null
+  if (hotspot.objectName) {
+    const object = threeScene.getObjectByName(hotspot.objectName)
+    if (object) pose = calculateObjectFocus(object, camera)
+  }
+
+  if (!pose) {
+    const fallbackCenter = parseHotspotPosition(hotspot.positionJson)
+    if (fallbackCenter) {
+      pose = calculateFallbackFocus(fallbackCenter, camera.position, controls.target)
+    }
+  }
+
+  if (!pose) return
+
+  stopFocusAnimation()
+  const target = pose.target
+  focusTimeline = gsap.timeline({
+    onComplete: () => {
+      controls?.target.set(target.x, target.y, target.z)
+      controls?.update()
+      focusTimeline = null
+    },
+  })
+  focusTimeline
+    .to(camera.position, {
+      x: pose.position.x,
+      y: pose.position.y,
+      z: pose.position.z,
+      duration: 2,
+      ease: 'power2.inOut',
+    }, 0)
+    .to(controls.target, {
+      x: target.x,
+      y: target.y,
+      z: target.z,
+      duration: 2,
+      ease: 'power2.inOut',
+    }, 0)
 }
 
 function resizeRenderer() {
@@ -157,36 +206,11 @@ function resizeRenderer() {
 }
 
 function animate() {
-  updateCamera()
+  controls?.update()
   if (renderer && threeScene && camera) {
     renderer.render(threeScene, camera)
   }
   animationId = window.requestAnimationFrame(animate)
-}
-
-function onPointerDown(event: PointerEvent) {
-  dragging = true
-  lastPointerX = event.clientX
-  lastPointerY = event.clientY
-}
-
-function onPointerMove(event: PointerEvent) {
-  if (!dragging) return
-  const dx = event.clientX - lastPointerX
-  const dy = event.clientY - lastPointerY
-  yaw -= dx * 0.008
-  pitch = Math.min(1.15, Math.max(0.16, pitch + dy * 0.006))
-  lastPointerX = event.clientX
-  lastPointerY = event.clientY
-}
-
-function onPointerUp() {
-  dragging = false
-}
-
-function onWheel(event: WheelEvent) {
-  event.preventDefault()
-  distance = Math.min(12, Math.max(4.2, distance + event.deltaY * 0.006))
 }
 
 function onCanvasClick(event: MouseEvent) {
@@ -200,7 +224,7 @@ function onCanvasClick(event: MouseEvent) {
   while (target && !target.userData.hotspot) target = target.parent ?? undefined
   const hotspot = target?.userData.hotspot as PanoramaHotspot | undefined
   if (hotspot) {
-    selectedHotspot.value = hotspot
+    selectHotspot(hotspot)
   }
 }
 
@@ -224,15 +248,14 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (animationId) window.cancelAnimationFrame(animationId)
-  canvasHost.value?.removeEventListener('pointerdown', onPointerDown)
-  window.removeEventListener('pointermove', onPointerMove)
-  window.removeEventListener('pointerup', onPointerUp)
-  canvasHost.value?.removeEventListener('wheel', onWheel)
   canvasHost.value?.removeEventListener('click', onCanvasClick)
   window.removeEventListener('resize', resizeRenderer)
+  stopFocusAnimation()
+  controls?.dispose()
   renderer?.dispose()
   modelCache.clear()
   renderer = null
+  controls = null
   threeScene = null
   camera = null
 })
@@ -246,7 +269,13 @@ onBeforeUnmount(() => {
         <p>{{ selectedScene?.sceneName ?? '加载实验室场景' }}</p>
       </div>
       <div class="panorama-actions">
-        <el-select v-model="selectedSceneId" class="scene-select" data-test="scene-select" :disabled="loading">
+        <el-select
+          v-model="selectedSceneId"
+          class="scene-select lab-glass-select"
+          data-test="scene-select"
+          popper-class="lab-glass-select-popper"
+          :disabled="loading"
+        >
           <el-option v-for="item in scenes" :key="item.id" :label="item.sceneName" :value="item.id" />
         </el-select>
         <el-button :loading="loading" @click="loadScenes">刷新</el-button>
@@ -273,7 +302,7 @@ onBeforeUnmount(() => {
           <select
             id="hotspot-select"
             v-model.number="selectedHotspotId"
-            class="hotspot-select"
+            class="hotspot-select lab-glass-native-select"
             data-test="hotspot-select"
             :disabled="sceneHotspots.length === 0"
           >
@@ -407,11 +436,6 @@ onBeforeUnmount(() => {
 .hotspot-select {
   width: 100%;
   min-height: 38px;
-  padding: 0 10px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 7px;
-  color: var(--el-text-color-primary);
-  background: var(--el-fill-color-blank);
 }
 
 .device-card {

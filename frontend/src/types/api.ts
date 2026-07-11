@@ -235,7 +235,9 @@ export interface ReportExportPayload {
 
 export type ExtensionModuleKey = 'sample' | 'eln' | 'research' | 'panorama' | 'integration' | 'deployment'
 
+
 export type ExtensionStatus = string
+
 
 export interface ExtensionFeature {
   title: string
@@ -359,6 +361,12 @@ export interface ResearchProject {
   status: string
 }
 
+export interface ResearchProjectOption {
+  id: number
+  projectNo: string
+  projectName: string
+}
+
 export interface ResearchProjectCreatePayload {
   projectName: string
   leaderId?: number
@@ -376,6 +384,7 @@ export interface ResearchActivity {
   status: string
   scheduledAt: string
   endedAt?: string
+  createdAt?: string
   approver?: string
   approvedAt?: string
   approveComment?: string
@@ -457,6 +466,7 @@ export interface PanoramaHotspot {
   targetId?: number
   description: string
   modelType?: string
+  objectName?: string
   positionJson?: string
   equipmentAssetNo?: string
   equipmentName?: string

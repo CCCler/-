@@ -2,6 +2,7 @@ package com.hd.lab.extensions;
 
 import com.hd.lab.extensions.mapper.MemberBExtensionMapper;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -10,6 +11,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,12 +32,38 @@ class MemberBExtensionServiceTest {
                 8L,
                 "visible instrument",
                 "spectrometer",
-                "{\"x\":1.2,\"y\":0.8,\"z\":-2.4,\"model\":\"spectrometer\"}"
+                "{\"x\":1.2,\"y\":0.8,\"z\":-2.4,\"model\":\"spectrometer\"}",
+                null
             );
 
         assertThat(request.getZ()).isEqualByComparingTo("1.2000");
         assertThat(request.getModelType()).isEqualTo("spectrometer");
         assertThat(request.getPositionJson()).contains("\"z\":-2.4");
+    }
+
+    @Test
+    void createPanoramaHotspotPreservesThreeObjectName() {
+        MemberBExtensionRequests.PanoramaHotspotRequest request =
+            new MemberBExtensionRequests.PanoramaHotspotRequest(
+                "fume hood",
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                "equipment",
+                25L,
+                "hood",
+                "chemical-fume-hood",
+                "{}",
+                "FumeHood_01"
+            );
+        when(mapper.countPanoramaById(2L)).thenReturn(1L);
+
+        service.createPanoramaHotspot(2L, request, 1L);
+
+        ArgumentCaptor<MemberBExtensionRequests.PanoramaHotspotRequest> captor =
+            ArgumentCaptor.forClass(MemberBExtensionRequests.PanoramaHotspotRequest.class);
+        verify(mapper).insertPanoramaHotspot(eq(2L), captor.capture(), eq(1L));
+        assertThat(captor.getValue().getObjectName()).isEqualTo("FumeHood_01");
     }
 
     @Test

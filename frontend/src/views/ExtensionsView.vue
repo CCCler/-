@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { extensionApi, extensionMockData } from '../api/modules'
 import ResearchWorkspace from '../components/ResearchWorkspace.vue'
+import ExtensionSamplePanel from '../components/ExtensionSamplePanel.vue'
+import ExtensionElnPanel from '../components/ExtensionElnPanel.vue'
 import { useAuthStore } from '../stores/auth'
 import type { ApiClient, ApiLog, ApiToken, DataDictionary, ExtensionModuleKey, ExtensionModuleOverview, SensorReadingPayload } from '../types/api'
 
@@ -18,9 +20,9 @@ type MockTable = {
   records: Record<string, unknown>[]
 }
 
+const auth = useAuthStore()
 const activeKey = ref<ExtensionModuleKey>('sample')
 const modules = ref<ExtensionModuleOverview[]>([])
-const auth = useAuthStore()
 
 const mockTables: Record<ExtensionModuleKey, MockTable> = {
   sample: {
@@ -251,6 +253,9 @@ onMounted(async () => {
   if (canManageIntegration.value) {
     await refreshIntegrationManagement()
   }
+  if (auth.hasRole('student')) {
+    activeKey.value = 'eln'
+  }
 })
 
 watch(visibleModules, (items) => {
@@ -330,6 +335,9 @@ watch(visibleModules, (items) => {
           </el-card>
         </div>
 
+        <ExtensionSamplePanel v-if="activeModule.key === 'sample'" />
+        <ExtensionElnPanel v-if="activeModule.key === 'eln'" />
+
         <div v-if="activeModule.key === 'panorama'" class="panorama-preview">
           <div class="panorama-canvas">
             <div class="panorama-label">软件工程实验室 A302</div>
@@ -352,6 +360,7 @@ watch(visibleModules, (items) => {
           </div>
         </div>
 
+        <template v-if="auth.hasRole('admin')">
         <div class="extension-section-title">接口清单</div>
         <el-table :data="activeModule.endpoints" border>
           <el-table-column prop="feature" label="功能" min-width="120" />
@@ -372,6 +381,7 @@ watch(visibleModules, (items) => {
             </template>
           </el-table-column>
         </el-table>
+        </template>
 
         <div v-if="activeModule.key === 'integration'" class="integration-workbench">
           <div class="extension-section-title">对接管理</div>
@@ -522,6 +532,7 @@ watch(visibleModules, (items) => {
           </div>
         </div>
 
+        <template v-if="activeKey !== 'sample' && activeKey !== 'eln'">
         <div class="extension-section-title">{{ activeMockTable.title }}</div>
         <el-alert
           :title="activeModule.key === 'integration'
@@ -548,6 +559,7 @@ watch(visibleModules, (items) => {
           </el-table-column>
         </el-table>
         </template>
+      </template>
       </template>
     </el-card>
   </div>

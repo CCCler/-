@@ -84,6 +84,15 @@ function makePage(status: string) {
   }
 }
 
+function makePageWithTotal(status: string, total: number, page = 1) {
+  return {
+    ...makePage(status),
+    total,
+    page,
+    size: 10,
+  }
+}
+
 function makeRoomPage() {
   return {
     records: [
@@ -215,6 +224,48 @@ describe('BusinessListView', () => {
     )
   })
 
+  it('renders database-backed pagination and loads the selected page with a fixed size', async () => {
+    apiMocks.list.mockResolvedValueOnce(makePageWithTotal('available', 25, 1)).mockResolvedValueOnce(makePageWithTotal('available', 25, 2))
+
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+          ElPagination: {
+            props: ['currentPage', 'pageSize', 'total'],
+            emits: ['current-change'],
+            template: '<button class="pagination-next" @click="$emit(\'current-change\', 2)">共 {{ total }} 条</button>',
+          },
+        },
+      },
+    })
+
+    await flushPromises()
+
+    expect(wrapper.find('.business-pagination').text()).toContain('共 25 条')
+    expect(apiMocks.list).toHaveBeenCalledWith(
+      'equipment',
+      expect.objectContaining({
+        page: 1,
+        size: 10,
+      }),
+    )
+
+    await wrapper.find('.pagination-next').trigger('click')
+    await flushPromises()
+
+    expect(apiMocks.list).toHaveBeenLastCalledWith(
+      'equipment',
+      expect.objectContaining({
+        page: 2,
+        size: 10,
+      }),
+    )
+  })
+
   it('uses selectors and slot buttons for room reservation time', async () => {
     if (routeState.current) {
       routeState.current.meta.title = 'Rooms'
@@ -225,7 +276,7 @@ describe('BusinessListView', () => {
       global: {
         plugins: [ElementPlus],
         stubs: {
-          PermissionButton: { template: '<button><slot /></button>' },
+          PermissionButton: { template: '<button><slot /></button>' },	
           SearchPanel: { template: '<form><slot /></form>' },
           StatusTag: { template: '<span />' },
         },
@@ -360,6 +411,7 @@ describe('BusinessListView', () => {
 
     expect(apiMocks.list).toHaveBeenCalledWith('rooms', expect.objectContaining({ page: 1, size: 100 }))
     expect(wrapper.find('.reservation-room-select').exists()).toBe(true)
+    expect(wrapper.find('.reservation-room-select').classes()).toContain('lab-glass-select')
 
     await wrapper.find('.create-submit-button').trigger('click')
     await flushPromises()
@@ -374,16 +426,17 @@ describe('BusinessListView', () => {
 
   it('disables occupied room reservation slots', async () => {
     vi.useFakeTimers()
+
     vi.setSystemTime(new Date(2026, 6, 10, 22, 0, 0))
+
     if (routeState.current) {
       routeState.current.meta.title = 'Rooms'
       routeState.current.meta.module = 'rooms'
     }
-    const tomorrow = new Date()
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    const year = tomorrow.getFullYear()
-    const month = String(tomorrow.getMonth() + 1).padStart(2, '0')
-    const day = String(tomorrow.getDate()).padStart(2, '0')
+    const selectedDate = new Date()
+    const year = selectedDate.getFullYear()
+    const month = String(selectedDate.getMonth() + 1).padStart(2, '0')
+    const day = String(selectedDate.getDate()).padStart(2, '0')
     apiMocks.list.mockImplementation((module: string) => {
       if (module === 'rooms') return Promise.resolve(makeRoomPage())
       return Promise.resolve(makePage('open'))
@@ -412,7 +465,7 @@ describe('BusinessListView', () => {
     await wrapper.find('.create-button').trigger('click')
     await flushPromises()
 
-    const firstSlot = wrapper.findAll('.reservation-slot-button')[0]
+    const firstSlot = wrapper.find('.room-reservation-slot-group').findAll('.reservation-slot-button')[0]
     expect(firstSlot.attributes('disabled')).toBeDefined()
     expect(firstSlot.text()).toContain('已约满')
   })
@@ -472,6 +525,7 @@ describe('BusinessListView', () => {
 
     expect(apiMocks.materialItems).toHaveBeenCalledWith({ page: 1, size: 100 })
     expect(wrapper.find('.material-item-select').exists()).toBe(true)
+    expect(wrapper.find('.material-item-select').classes()).toContain('lab-glass-select')
     expect(wrapper.text()).toContain('MAT-003 / 硫酸铜')
   })
 

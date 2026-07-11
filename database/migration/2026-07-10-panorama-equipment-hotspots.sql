@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS panorama_hotspot (
   target_id BIGINT NULL COMMENT '关联ID',
   description VARCHAR(500) NULL COMMENT '热点说明',
   model_type VARCHAR(64) NULL COMMENT '模型类型',
+  object_name VARCHAR(255) NULL COMMENT 'GLB模型中的Three.js Object名称',
   position_json JSON NULL COMMENT '三维坐标与展示参数',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -110,6 +111,7 @@ DELIMITER ;
 CALL add_panorama_hotspot_column_if_missing('z', 'ALTER TABLE panorama_hotspot ADD COLUMN z DECIMAL(10,4) NOT NULL DEFAULT 0.0000 COMMENT ''Z坐标'' AFTER y');
 CALL add_panorama_hotspot_column_if_missing('description', 'ALTER TABLE panorama_hotspot ADD COLUMN description VARCHAR(500) NULL COMMENT ''热点说明'' AFTER target_id');
 CALL add_panorama_hotspot_column_if_missing('model_type', 'ALTER TABLE panorama_hotspot ADD COLUMN model_type VARCHAR(64) NULL COMMENT ''模型类型'' AFTER description');
+CALL add_panorama_hotspot_column_if_missing('object_name', 'ALTER TABLE panorama_hotspot ADD COLUMN object_name VARCHAR(255) NULL COMMENT ''GLB模型中的Three.js Object名称'' AFTER model_type');
 CALL add_panorama_hotspot_column_if_missing('position_json', 'ALTER TABLE panorama_hotspot ADD COLUMN position_json JSON NULL COMMENT ''三维坐标与展示参数'' AFTER model_type');
 
 DROP PROCEDURE IF EXISTS add_panorama_hotspot_column_if_missing;
@@ -195,3 +197,36 @@ ON DUPLICATE KEY UPDATE
   updated_at = NOW(),
   updated_by = VALUES(updated_by),
   deleted = 0;
+
+-- Preserve confirmed Three.js Object names when this seed migration is rerun.
+UPDATE panorama_hotspot
+SET object_name = 'Object_130', updated_at = NOW()
+WHERE id = 9 AND scene_id = 2 AND target_id = 25 AND deleted = 0;
+
+UPDATE panorama_hotspot
+SET object_name = 'Object_156', updated_at = NOW()
+WHERE id = 10 AND scene_id = 2 AND target_id = 26 AND deleted = 0;
+
+UPDATE panorama_hotspot
+SET object_name = 'Object_639', updated_at = NOW()
+WHERE id = 11 AND scene_id = 2 AND target_id = 27 AND deleted = 0;
+
+UPDATE panorama_hotspot
+SET object_name = 'Object_597', updated_at = NOW()
+WHERE id = 12 AND scene_id = 2 AND target_id = 28 AND deleted = 0;
+
+UPDATE panorama_hotspot
+SET object_name = 'Object_555', updated_at = NOW()
+WHERE id = 13 AND scene_id = 2 AND target_id = 29 AND deleted = 0;
+
+UPDATE panorama_hotspot
+SET object_name = 'Object_429', updated_at = NOW()
+WHERE id = 14 AND scene_id = 2 AND target_id = 30 AND deleted = 0;
+
+UPDATE panorama_hotspot
+SET object_name = 'Object_4', updated_at = NOW()
+WHERE id = 16 AND scene_id = 2 AND target_id = 32 AND deleted = 0;
+
+UPDATE panorama_hotspot
+SET object_name = 'Object_106', updated_at = NOW()
+WHERE id = 17 AND scene_id = 2 AND target_id = 33 AND deleted = 0;
