@@ -1,6 +1,6 @@
 import { Box, Monitor, Warning } from '@element-plus/icons-vue'
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import RadialOrbitalTimeline, { type OrbitalItem } from './RadialOrbitalTimeline.vue'
 
 const items: OrbitalItem[] = [
@@ -35,6 +35,10 @@ const items: OrbitalItem[] = [
     energy: 60,
   },
 ]
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('RadialOrbitalTimeline', () => {
   it('renders operational nodes with status and clamped energy', () => {
@@ -88,5 +92,43 @@ describe('RadialOrbitalTimeline', () => {
 
     expect(wrapper.text()).toContain('暂无运行节点')
     expect(wrapper.findAll('[data-orbit-node]')).toHaveLength(0)
+  })
+
+  it('breathes, advances the orbit, and aligns a selected node to 12 o’clock', async () => {
+    const frames: FrameRequestCallback[] = []
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback)
+      return frames.length
+    })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined)
+    const fiveItems = [
+      ...items,
+      { ...items[0], id: 4, title: '能源管理', relatedIds: [3, 5] },
+      { ...items[0], id: 5, title: '设备生命', relatedIds: [4] },
+    ]
+    const wrapper = mount(RadialOrbitalTimeline, { props: { items: fiveItems } })
+    const stage = wrapper.get('[data-testid="orbital-stage"]')
+
+    expect(wrapper.get('[data-testid="orbital-center"]').attributes('data-breathing')).toBe('true')
+    expect(stage.attributes('data-rotation-angle')).toBe('0')
+
+    frames.shift()?.(100)
+    frames.shift()?.(1100)
+    await wrapper.vm.$nextTick()
+    expect(Number(stage.attributes('data-rotation-angle'))).toBeGreaterThan(0)
+
+    await wrapper.get('[data-node-id="2"] button').trigger('click')
+    expect(stage.attributes('data-target-angle')).toBe('-72')
+    expect(stage.attributes('data-aligning')).toBe('true')
+
+    frames.shift()?.(1200)
+    frames.shift()?.(1900)
+    await wrapper.vm.$nextTick()
+    expect(Number(stage.attributes('data-rotation-angle'))).toBeCloseTo(-72, 1)
+    expect(stage.attributes('data-aligning')).toBe('false')
+    expect(wrapper.get('[data-node-id="2"] button').attributes('aria-expanded')).toBe('true')
+
+    await wrapper.get('[data-testid="orbital-background"]').trigger('click')
+    expect(stage.attributes('data-auto-rotate')).toBe('true')
   })
 })

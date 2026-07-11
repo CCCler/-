@@ -27,9 +27,13 @@ const activeNodeId = ref<number | null>(null)
 const hoveredNodeId = ref<number | null>(null)
 const rotationAngle = ref(0)
 const reduceMotion = ref(false)
+const aligning = ref(false)
+const targetAngle = ref<number | null>(null)
 let animationFrame: number | null = null
 let previousTimestamp = 0
 let motionQuery: MediaQueryList | null = null
+let alignmentStartAngle = 0
+let alignmentStartTime: number | null = null
 
 const autoRotate = computed(() => activeNodeId.value === null && !reduceMotion.value)
 const nodeCount = computed(() => props.items.length)
@@ -69,16 +73,50 @@ function energyPercent(energy: number) {
   return Math.min(100, Math.max(0, energy))
 }
 
+function normalizeAngle(angle: number) {
+  return ((angle % 360) + 360) % 360
+}
+
+function shortestAngleDelta(from: number, to: number) {
+  return ((to - from + 540) % 360) - 180
+}
+
 function iconComponent(item: OrbitalItem) {
   return markRaw(toRaw(item.icon))
 }
 
 function toggleNode(id: number) {
-  activeNodeId.value = activeNodeId.value === id ? null : id
+  if (activeNodeId.value === id) {
+    closeActiveNode()
+    return
+  }
+
+  const nodeIndex = props.items.findIndex((item) => item.id === id)
+  if (nodeIndex === -1) return
+
+  const baseAngle = nodeIndex * (360 / Math.max(nodeCount.value, 1)) - 90
+  const normalizedTarget = normalizeAngle(-90 - baseAngle)
+  const destination = rotationAngle.value + shortestAngleDelta(rotationAngle.value, normalizedTarget)
+
+  activeNodeId.value = id
+  targetAngle.value = destination
+  alignmentStartAngle = rotationAngle.value
+  alignmentStartTime = null
+
+  if (reduceMotion.value) {
+    rotationAngle.value = destination
+    aligning.value = false
+    return
+  }
+
+  aligning.value = true
 }
 
 function closeActiveNode() {
   activeNodeId.value = null
+  aligning.value = false
+  targetAngle.value = null
+  alignmentStartTime = null
 }
 
 function isRelated(item: OrbitalItem) {
@@ -91,7 +129,19 @@ function animate(timestamp: number) {
   if (!previousTimestamp) previousTimestamp = timestamp
   const elapsed = Math.min(timestamp - previousTimestamp, 32)
   previousTimestamp = timestamp
-  if (autoRotate.value) rotationAngle.value = (rotationAngle.value + elapsed * 0.004) % 360
+
+  if (aligning.value && targetAngle.value !== null) {
+    if (alignmentStartTime === null) alignmentStartTime = timestamp
+    const progress = Math.min((timestamp - alignmentStartTime) / 700, 1)
+    const easedProgress = 1 - Math.pow(1 - progress, 3)
+    rotationAngle.value = alignmentStartAngle + (targetAngle.value - alignmentStartAngle) * easedProgress
+    if (progress >= 1) {
+      rotationAngle.value = targetAngle.value
+      aligning.value = false
+    }
+  } else if (autoRotate.value) {
+    rotationAngle.value = (rotationAngle.value + elapsed * (360 / 58000)) % 360
+  }
   animationFrame = window.requestAnimationFrame(animate)
 }
 
@@ -133,6 +183,9 @@ onBeforeUnmount(() => {
         class="orbital-stage"
         data-testid="orbital-stage"
         :data-auto-rotate="String(autoRotate)"
+        :data-aligning="String(aligning)"
+        :data-rotation-angle="rotationAngle"
+        :data-target-angle="targetAngle ?? undefined"
         :style="{ '--rotation': `${rotationAngle}deg` }"
       >
         <button
@@ -148,7 +201,12 @@ onBeforeUnmount(() => {
         <div class="orbit-ring orbit-ring--inner" />
         <div class="orbit-scan" />
 
-        <div class="orbital-center" aria-hidden="true">
+        <div
+          class="orbital-center"
+          data-testid="orbital-center"
+          :data-breathing="String(!reduceMotion)"
+          aria-hidden="true"
+        >
           <span class="center-core" />
           <strong>LAB</strong>
           <small>ONLINE</small>
@@ -388,6 +446,16 @@ onBeforeUnmount(() => {
   background: rgba(249, 253, 248, 0.86);
   box-shadow: 0 0 0 12px rgba(35, 168, 120, 0.05), 0 18px 45px rgba(39, 90, 67, 0.14);
   backdrop-filter: blur(10px);
+  animation: hub-breathe 2.8s ease-in-out infinite;
+}
+
+.orbital-center::before {
+  position: absolute;
+  inset: -12px;
+  border: 1px solid rgba(35, 168, 120, 0.24);
+  border-radius: 50%;
+  content: '';
+  animation: hub-halo 2.8s ease-out infinite;
 }
 
 .center-core {
@@ -395,7 +463,7 @@ onBeforeUnmount(() => {
   inset: 10px;
   border: 1px dashed rgba(39, 128, 95, 0.23);
   border-radius: 50%;
-  animation: ring-spin 18s linear infinite;
+  animation: core-spin 18s linear infinite;
 }
 
 .orbital-center strong { font-size: 23px; letter-spacing: 0.12em; }
@@ -529,6 +597,15 @@ onBeforeUnmount(() => {
 
 @keyframes ring-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
 @keyframes ring-spin-centered { to { transform: translate(-50%, -50%) rotate(360deg); } }
+@keyframes core-spin { to { transform: rotate(360deg); } }
+@keyframes hub-breathe {
+  0%, 100% { transform: translate(-50%, -50%) scale(0.96); box-shadow: 0 0 0 8px rgba(35, 168, 120, 0.04), 0 14px 36px rgba(39, 90, 67, 0.12); }
+  50% { transform: translate(-50%, -50%) scale(1.05); box-shadow: 0 0 0 18px rgba(35, 168, 120, 0.09), 0 22px 54px rgba(35, 168, 120, 0.24); }
+}
+@keyframes hub-halo {
+  0% { opacity: 0.7; transform: scale(0.88); }
+  70%, 100% { opacity: 0; transform: scale(1.28); }
+}
 @keyframes node-pulse { from { opacity: 0.75; transform: scale(0.75); } to { opacity: 0; transform: scale(1.45); } }
 
 @media (max-width: 900px) {
@@ -549,6 +626,8 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .orbit-ring,
   .orbit-scan,
+  .orbital-center,
+  .orbital-center::before,
   .center-core,
   .node-pulse { animation: none !important; }
   .rotating-plane,
