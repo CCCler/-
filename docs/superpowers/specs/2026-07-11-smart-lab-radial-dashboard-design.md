@@ -65,6 +65,14 @@ The Vue component preserves these source behaviors:
 - Container interaction follows the source component's active-state behavior.
 - Component teardown removes timers, animation frames, and listeners.
 
+### Motion Correction
+
+The center hub has a visible breathing cycle of approximately 2.8 seconds. The hub scales subtly while its surrounding glow and halo expand and fade. Reduced-motion preferences disable this cycle.
+
+All five node containers visibly orbit the center at a calm but observable rate of approximately one revolution per 55 to 60 seconds. Node labels and detail content remain upright through counter-rotation.
+
+Selecting a node rotates the complete node plane along the shortest angular path until the selected node reaches the 12 o'clock position. This alignment transition lasts approximately 700 milliseconds with an ease-in-out curve. The selected node's detail card opens as it aligns, and automatic rotation remains paused while the card is expanded. Closing the active node or clicking the background resumes automatic rotation from the aligned angle.
+
 Responsive styling may scale the complete visualization to fit the existing dashboard content area, but it must not rearrange the orbit into a grid or list.
 
 ## Error Handling and Accessibility
@@ -82,6 +90,10 @@ Tests cover:
 - Expanding and collapsing a node through user interaction.
 - Applying the three status states.
 - Safely handling unresolved relationship IDs where practical.
+- Exposing the center breathing effect and disabling it for reduced motion.
+- Advancing the node-plane angle during automatic rotation.
+- Aligning a selected node to the 12 o'clock position along the shortest path.
+- Resuming automatic rotation after the active node closes.
 
 Run the focused Dashboard and radial-component tests, followed by the frontend production build. The implementation is complete only when both tests and TypeScript/Vite compilation pass.
 
