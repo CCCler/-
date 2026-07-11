@@ -142,7 +142,9 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     subsystem: '样品送检子系统',
     description: '管理样品登记、送检申请、检测排期、结果上传和报告归档。',
     roles: ['科研人员', '实验室管理员', '检测人员', '学院领导'],
+
     statuses: ['样品登记', '送检审核', '报告归档'],
+
     features: [
       { title: '样品登记', description: '登记样品编号、名称、来源实验室和送检项目。' },
       { title: '送检申请', description: '发起检测申请并进入管理员审核流程。' },
@@ -153,10 +155,13 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     flow: ['样品登记', '送检申请', '检测任务分派', '检测结果上传', '报告归档'],
     tables: ['sample', 'inspection_application', 'inspection_task', 'inspection_report'],
     endpoints: [
-      { feature: '样品登记', method: 'POST', path: '/api/samples', request: '样品名称、来源、送检项目', response: '样品编号、登记状态', permission: '科研人员/管理员', status: '规划中' },
-      { feature: '送检申请', method: 'POST', path: '/api/inspection-applications', request: '样品编号、检测项目、申请说明', response: '申请编号、审核状态', permission: '科研人员', status: '规划中' },
-      { feature: '检测任务分派', method: 'PUT', path: '/api/inspection-tasks/{id}/assign', request: '检测人员、排期日期', response: '任务编号、任务状态', permission: '实验室管理员', status: '规划中' },
-      { feature: '报告归档', method: 'POST', path: '/api/inspection-reports', request: '任务编号、检测结论、报告文件', response: '报告编号、归档状态', permission: '检测人员', status: '规划中' },
+
+
+      { feature: '样品登记', method: 'POST', path: '/api/samples', request: '样品名称、来源、送检项目', response: '样品编号、登记状态', permission: '科研人员/管理员', status: '已接入' },
+      { feature: '送检申请', method: 'POST', path: '/api/inspection-applications', request: '样品编号、检测项目、申请说明', response: '申请编号、审核状态', permission: '科研人员', status: '已接入' },
+      { feature: '检测任务分派', method: 'PUT', path: '/api/inspection-tasks/{id}/assign', request: '检测人员、排期日期', response: '任务编号、任务状态', permission: '实验室管理员', status: '已接入' },
+      { feature: '报告归档', method: 'POST', path: '/api/inspection-reports', request: '任务编号、检测结论、报告文件', response: '报告编号、归档状态', permission: '检测人员', status: '已接入' },
+
     ],
   },
   {
@@ -165,7 +170,10 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     subsystem: '电子实验记录本子系统',
     description: '替代纸质实验记录，支持实验过程、数据、图片、附件和签名留痕，保证记录可追溯。',
     roles: ['学生', '任课教师', '科研人员', '实验室管理员'],
+
     statuses: ['实验记录', '教师批注', '版本留痕'],
+
+
     features: [
       { title: '记录本模板', description: '维护课程实验、科研实验等记录模板。' },
       { title: '实验记录填写', description: '填写实验步骤、数据、结论与过程说明。' },
@@ -176,10 +184,12 @@ export const extensionModuleCatalog: ExtensionModuleOverview[] = [
     flow: ['选择模板', '填写记录', '上传附件', '提交批注', '版本留痕'],
     tables: ['eln_notebook', 'eln_entry', 'eln_attachment', 'eln_review'],
     endpoints: [
-      { feature: '创建记录本', method: 'POST', path: '/api/eln/notebooks', request: '标题、模板、所属实验', response: '记录本编号', permission: '学生/科研人员', status: '规划中' },
-      { feature: '填写实验记录', method: 'POST', path: '/api/eln/entries', request: '记录本编号、正文、附件', response: '记录编号、版本号', permission: '学生/科研人员', status: '规划中' },
-      { feature: '教师批注', method: 'POST', path: '/api/eln/reviews', request: '记录编号、批注意见、结论', response: '批注状态', permission: '任课教师', status: '规划中' },
-      { feature: '版本查询', method: 'GET', path: '/api/eln/entries/{id}/versions', request: '记录 ID', response: '版本列表', permission: '相关参与人', status: '规划中' },
+
+      { feature: '创建记录本', method: 'POST', path: '/api/eln/notebooks', request: '标题、模板、所属实验', response: '记录本编号', permission: '学生/科研人员', status: '已接入' },
+      { feature: '填写实验记录', method: 'POST', path: '/api/eln/entries', request: '记录本编号、正文、附件', response: '记录编号、版本号', permission: '学生/科研人员', status: '已接入' },
+      { feature: '教师批注', method: 'POST', path: '/api/eln/reviews', request: '记录编号、批注意见、结论', response: '批注状态', permission: '任课教师', status: '已接入' },
+      { feature: '版本查询', method: 'GET', path: '/api/eln/entries/{id}/versions', request: '记录 ID', response: '版本列表', permission: '相关参与人', status: '已接入' },
+
     ],
   },
   {
@@ -383,13 +393,24 @@ export const extensionApi = {
     return extensionMock(extensionModuleCatalog)
   },
   async samples(): Promise<SampleRecord[]> {
-    return extensionMock(extensionMockData.samples)
+    if (isMockMode('extensions')) {
+      return extensionMock(extensionMockData.samples)
+    }
+    const response = await http.get('/samples')
+    return unwrapApiResponse(response.data)
   },
   async createSample(payload: Partial<SampleRecord>): Promise<SampleRecord> {
     if (isMockMode('extensions')) {
       return extensionMock({ ...extensionMockData.samples[0], ...payload, id: Date.now(), sampleNo: payload.sampleNo ?? 'SMP-2026-MOCK' })
     }
     const response = await http.post('/samples', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async inspectionApplications(): Promise<InspectionApplication[]> {
+    if (isMockMode('extensions')) {
+      return extensionMock(extensionMockData.inspectionApplications)
+    }
+    const response = await http.get('/inspection-applications')
     return unwrapApiResponse(response.data)
   },
   async createInspectionApplication(payload: Partial<InspectionApplication>): Promise<InspectionApplication> {
@@ -399,11 +420,25 @@ export const extensionApi = {
     const response = await http.post('/inspection-applications', payload)
     return unwrapApiResponse(response.data)
   },
-  async assignInspectionTask(id: number, payload: Partial<InspectionTask>): Promise<InspectionTask> {
+  async inspectionTasks(): Promise<InspectionTask[]> {
     if (isMockMode('extensions')) {
-      return extensionMock({ ...extensionMockData.inspectionTasks[0], ...payload, id })
+      return extensionMock(extensionMockData.inspectionTasks)
     }
-    const response = await http.put(`/inspection-tasks/${id}/assign`, payload)
+    const response = await http.get('/inspection-tasks')
+    return unwrapApiResponse(response.data)
+  },
+  async assignInspectionTask(payload: Record<string, unknown>): Promise<InspectionTask> {
+    if (isMockMode('extensions')) {
+      return extensionMock({ ...extensionMockData.inspectionTasks[0], ...payload } as any)
+    }
+    const response = await http.put('/inspection-tasks/assign', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async inspectionReports(): Promise<InspectionReport[]> {
+    if (isMockMode('extensions')) {
+      return extensionMock(extensionMockData.inspectionReports)
+    }
+    const response = await http.get('/inspection-reports')
     return unwrapApiResponse(response.data)
   },
   async createInspectionReport(payload: Partial<InspectionReport>): Promise<InspectionReport> {
@@ -413,11 +448,25 @@ export const extensionApi = {
     const response = await http.post('/inspection-reports', payload)
     return unwrapApiResponse(response.data)
   },
+  async elnNotebooks(): Promise<ElnNotebook[]> {
+    if (isMockMode('extensions')) {
+      return extensionMock(extensionMockData.elnNotebooks)
+    }
+    const response = await http.get('/eln/notebooks')
+    return unwrapApiResponse(response.data)
+  },
   async createElnNotebook(payload: Partial<ElnNotebook>): Promise<ElnNotebook> {
     if (isMockMode('extensions')) {
       return extensionMock({ ...extensionMockData.elnNotebooks[0], ...payload, id: Date.now() })
     }
     const response = await http.post('/eln/notebooks', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async elnEntries(): Promise<ElnEntry[]> {
+    if (isMockMode('extensions')) {
+      return extensionMock(extensionMockData.elnEntries)
+    }
+    const response = await http.get('/eln/entries')
     return unwrapApiResponse(response.data)
   },
   async createElnEntry(payload: Partial<ElnEntry>): Promise<ElnEntry> {
@@ -434,11 +483,11 @@ export const extensionApi = {
     const response = await http.post('/eln/reviews', payload)
     return unwrapApiResponse(response.data)
   },
-  async elnVersions(id: number): Promise<ElnVersion[]> {
+  async elnVersions(entryNo: string): Promise<Record<string, unknown>> {
     if (isMockMode('extensions')) {
-      return extensionMock(extensionMockData.elnVersions)
+      return extensionMock({ ...extensionMockData.elnEntries[0], versions: extensionMockData.elnVersions })
     }
-    const response = await http.get(`/eln/entries/${id}/versions`)
+    const response = await http.get(`/eln/entries/${encodeURIComponent(entryNo)}/versions`)
     return unwrapApiResponse(response.data)
   },
   async researchProjects(): Promise<ResearchProject[]> {
