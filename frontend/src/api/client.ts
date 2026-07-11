@@ -45,39 +45,12 @@ http.interceptors.response.use(
 )
 
 export function makeApiResponse<T>(data: T): ApiResponse<T> {
-  return makeMockResponse(data)
-}
-
-export function makeMockResponse<T>(data: T): ApiResponse<T> {
   return {
     code: 0,
     message: 'ok',
     data,
-    traceId: `mock-${Date.now()}`,
+    traceId: `test-${Date.now()}`,
   }
-}
-
-export function isMockMode(moduleName?: string): boolean {
-  if (import.meta.env.VITE_USE_MOCK === 'false') {
-    return false
-  }
-
-  if (!moduleName) {
-    return true
-  }
-
-  const realModules = String(import.meta.env.VITE_REAL_API_MODULES ?? '')
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
-
-  return !realModules.includes(moduleName)
-}
-
-export function mockDelay<T>(data: T, delay = 80): Promise<T> {
-  return new Promise((resolve) => {
-    globalThis.setTimeout(() => resolve(data), delay)
-  })
 }
 
 export function unwrapApiResponse<T>(response: ApiResponse<T>): T {

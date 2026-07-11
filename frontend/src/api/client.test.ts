@@ -60,31 +60,7 @@ describe('api client helpers', () => {
     expect(result.token).toBe('jwt-token')
   })
 
-  it('returns a student registration result in auth mock mode', async () => {
-    vi.stubEnv('VITE_USE_MOCK', 'true')
-    vi.stubEnv('VITE_REAL_API_MODULES', '')
-    const { authApi } = await import('./modules')
-
-    const result = await authApi.register({
-      username: 'zhangsan',
-      password: '123456',
-      confirmPassword: '123456',
-      realName: '张三',
-      phone: '13800000000',
-      email: 'zhangsan@example.com',
-    })
-
-    expect(result).toMatchObject({
-      username: 'zhangsan',
-      realName: '张三',
-      role: 'student',
-      status: 'enabled',
-    })
-  })
-
   it('calls the real register endpoint when auth uses real API mode', async () => {
-    vi.stubEnv('VITE_USE_MOCK', 'true')
-    vi.stubEnv('VITE_REAL_API_MODULES', 'auth')
     const { authApi } = await import('./modules')
     const { http } = await import('./client')
     const payload = {
@@ -178,8 +154,6 @@ describe('api client helpers', () => {
   })
 
   it('maps all equipment QR workflow methods to real backend endpoints', async () => {
-    vi.stubEnv('VITE_USE_MOCK', 'true')
-    vi.stubEnv('VITE_REAL_API_MODULES', '')
     vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:qrcode') })
     const { equipmentApi } = await import('./modules')
     const { http } = await import('./client')
@@ -231,31 +205,7 @@ describe('api client helpers', () => {
     })
   })
 
-  it('returns extension module mock data in mock mode', async () => {
-    vi.stubEnv('VITE_USE_MOCK', 'true')
-    vi.stubEnv('VITE_REAL_API_MODULES', '')
-    const { extensionApi, extensionMockData } = await import('./modules')
-
-    const modules = await extensionApi.modules()
-    const samples = await extensionApi.samples()
-    const panoramas = await extensionApi.panoramas()
-
-    expect(modules.map((item) => item.name)).toEqual(['样品送检', '电子实验记录本', '科研活动', '3D 全景展示', '数据对接', '部署支撑'])
-    expect(samples[0]).toMatchObject({
-      sampleNo: 'SMP-2026-001',
-      sampleName: '传感器封装材料样品',
-      inspectionItem: '耐腐蚀测试',
-    })
-    expect(panoramas[0].sceneNo).toBe('PANO-2026-002')
-    expect(extensionMockData.panoramaHotspots[0]).toMatchObject({
-      targetId: 25,
-      equipmentAssetNo: 'EQ-LAB-FH-001',
-    })
-  })
-
-  it('maps extension real API methods to specification endpoints', async () => {
-    vi.stubEnv('VITE_USE_MOCK', 'true')
-    vi.stubEnv('VITE_REAL_API_MODULES', 'extensions')
+  it('maps extension API methods to specification endpoints', async () => {
     const { extensionApi } = await import('./modules')
     const { http } = await import('./client')
     vi.mocked(http.get).mockResolvedValue({ data: makeApiResponse([]) })
@@ -264,12 +214,12 @@ describe('api client helpers', () => {
 
     await extensionApi.createSample({ sampleName: '传感器封装材料样品' })
     await extensionApi.createInspectionApplication({ sampleNo: 'SMP-2026-001' })
-    await extensionApi.assignInspectionTask(3, { assignee: '检测员赵工' })
+    await extensionApi.assignInspectionTask({ taskNo: 'IT-2026-003', assigneeId: 7, scheduleDate: '2026-07-12' })
     await extensionApi.createInspectionReport({ sampleNo: 'SMP-2026-001' })
     await extensionApi.createElnNotebook({ title: '物联网实验记录本' })
     await extensionApi.createElnEntry({ title: '物联网传感器采集实验记录' })
     await extensionApi.createElnReview({ entryNo: 'ELN-2026-001' })
-    await extensionApi.elnVersions(8)
+    await extensionApi.elnVersions('ELN-2026-001')
     await extensionApi.createResearchProject({ projectName: '智慧实验室环境感知研究' })
     await extensionApi.createResearchActivity({ activityName: '阶段成果研讨会' })
     await extensionApi.approveResearchActivity(9, { status: 'approved' })
@@ -289,17 +239,18 @@ describe('api client helpers', () => {
     await extensionApi.apiLogs()
     await extensionApi.systemHealth()
     await extensionApi.systemLogs()
-    await extensionApi.createSystemBackup({ target: 'lab_platform 数据库' })
+    await extensionApi.createSystemBackup({ backupType: 'mysql', filePath: '/backup/lab_management.sql' })
+    await extensionApi.systemBackups()
     await extensionApi.systemNodes()
 
     expect(http.post).toHaveBeenCalledWith('/samples', { sampleName: '传感器封装材料样品' })
     expect(http.post).toHaveBeenCalledWith('/inspection-applications', { sampleNo: 'SMP-2026-001' })
-    expect(http.put).toHaveBeenCalledWith('/inspection-tasks/3/assign', { assignee: '检测员赵工' })
+    expect(http.put).toHaveBeenCalledWith('/inspection-tasks/assign', { taskNo: 'IT-2026-003', assigneeId: 7, scheduleDate: '2026-07-12' })
     expect(http.post).toHaveBeenCalledWith('/inspection-reports', { sampleNo: 'SMP-2026-001' })
     expect(http.post).toHaveBeenCalledWith('/eln/notebooks', { title: '物联网实验记录本' })
     expect(http.post).toHaveBeenCalledWith('/eln/entries', { title: '物联网传感器采集实验记录' })
     expect(http.post).toHaveBeenCalledWith('/eln/reviews', { entryNo: 'ELN-2026-001' })
-    expect(http.get).toHaveBeenCalledWith('/eln/entries/8/versions')
+    expect(http.get).toHaveBeenCalledWith('/eln/entries/ELN-2026-001/versions')
     expect(http.post).toHaveBeenCalledWith('/research/projects', { projectName: '智慧实验室环境感知研究' })
     expect(http.post).toHaveBeenCalledWith('/research/activities', { activityName: '阶段成果研讨会' })
     expect(http.put).toHaveBeenCalledWith('/research/activities/9/approve', { status: 'approved' })
@@ -319,7 +270,8 @@ describe('api client helpers', () => {
     expect(http.get).toHaveBeenCalledWith('/api-logs')
     expect(http.get).toHaveBeenCalledWith('/system/health')
     expect(http.get).toHaveBeenCalledWith('/system/logs')
-    expect(http.post).toHaveBeenCalledWith('/system/backups', { target: 'lab_platform 数据库' })
+    expect(http.post).toHaveBeenCalledWith('/system/backups', { backupType: 'mysql', filePath: '/backup/lab_management.sql' })
+    expect(http.get).toHaveBeenCalledWith('/system/backups')
     expect(http.get).toHaveBeenCalledWith('/system/nodes')
   })
 })

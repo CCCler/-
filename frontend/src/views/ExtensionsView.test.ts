@@ -6,21 +6,22 @@ import ExtensionsView from './ExtensionsView.vue'
 
 const apiMocks = vi.hoisted(() => ({
   modules: vi.fn(),
+  samples: vi.fn().mockResolvedValue([]),
+  inspectionApplications: vi.fn().mockResolvedValue([]),
+  inspectionTasks: vi.fn().mockResolvedValue([]),
+  inspectionReports: vi.fn().mockResolvedValue([]),
+  elnEntries: vi.fn().mockResolvedValue([]),
+  researchActivities: vi.fn().mockResolvedValue([]),
+  panoramas: vi.fn().mockResolvedValue([]),
+  apiClients: vi.fn().mockResolvedValue([]),
+  apiLogs: vi.fn().mockResolvedValue([]),
+  systemNodes: vi.fn().mockResolvedValue([]),
+  systemBackups: vi.fn().mockResolvedValue([]),
 }))
 
 vi.mock('../api/modules', () => ({
   extensionApi: apiMocks,
-  extensionMockData: {
-    samples: [],
-    elnEntries: [],
-    researchActivities: [],
-    panoramas: [],
-    panoramaHotspots: [],
-    apiClients: [],
-    apiLogs: [],
-    serverNodes: [],
-    backupRecords: [],
-  },
+  systemApi: { users: vi.fn().mockResolvedValue([]) },
 }))
 
 enableAutoUnmount(afterEach)

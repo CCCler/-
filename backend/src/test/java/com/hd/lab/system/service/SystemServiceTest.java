@@ -57,4 +57,14 @@ class SystemServiceTest {
         verify(mapper).insertUserRole(9L, 2L);
         verify(mapper).insertUserRole(9L, 3L);
     }
+
+    @Test
+    void createBackupStoresAnAuditableDatabaseRecord() {
+        when(mapper.lastInsertId()).thenReturn(12L);
+
+        var result = service.createBackup("mysql", "/backup/lab_management.sql", 1L);
+
+        verify(mapper).insertBackupRecord("mysql", "/backup/lab_management.sql", 1L);
+        assertThat(result).containsEntry("id", 12L).containsEntry("backupStatus", "成功");
+    }
 }

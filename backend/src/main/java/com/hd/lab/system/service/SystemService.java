@@ -134,6 +134,31 @@ public class SystemService {
         return data;
     }
 
+    public List<Map<String, Object>> systemLogs() {
+        return mapper.selectSystemLogs();
+    }
+
+    public List<Map<String, Object>> systemNodes() {
+        return mapper.selectServerNodes();
+    }
+
+    public List<Map<String, Object>> backups() {
+        return mapper.selectBackupRecords();
+    }
+
+    @Transactional
+    public Map<String, Object> createBackup(String backupType, String filePath, Long operatorId) {
+        mapper.insertBackupRecord(backupType, filePath, operatorId);
+        Long id = mapper.lastInsertId();
+        return Map.of(
+            "id", id,
+            "backupNo", "BK-" + id,
+            "backupType", backupType,
+            "target", filePath,
+            "backupStatus", "成功"
+        );
+    }
+
     private void ensureUserExists(Long userId) {
         if (mapper.countUserById(userId) == 0) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "user not found");

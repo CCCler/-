@@ -1,124 +1,81 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { extensionApi, extensionMockData } from '../api/modules'
+import { extensionApi } from '../api/modules'
 import ResearchWorkspace from '../components/ResearchWorkspace.vue'
 import ExtensionSamplePanel from '../components/ExtensionSamplePanel.vue'
 import ExtensionElnPanel from '../components/ExtensionElnPanel.vue'
 import { useAuthStore } from '../stores/auth'
 import type { ApiClient, ApiLog, ApiToken, DataDictionary, ExtensionModuleKey, ExtensionModuleOverview, SensorReadingPayload } from '../types/api'
 
-type MockColumn = {
+const auth = useAuthStore()
+const activeKey = ref<ExtensionModuleKey>('sample')
+const modules = ref<ExtensionModuleOverview[]>([])
+
+type DataColumn = {
   prop: string
   label: string
   minWidth?: number
 }
 
-type MockTable = {
+type DataTable = {
   title: string
-  columns: MockColumn[]
+  columns: DataColumn[]
   records: Record<string, unknown>[]
 }
 
-const auth = useAuthStore()
-const activeKey = ref<ExtensionModuleKey>('sample')
-const modules = ref<ExtensionModuleOverview[]>([])
-
-const mockTables: Record<ExtensionModuleKey, MockTable> = {
-  sample: {
-    title: '样品送检数据',
-    columns: [
-      { prop: 'sampleNo', label: '样品编号', minWidth: 140 },
-      { prop: 'sampleName', label: '样品名称', minWidth: 180 },
-      { prop: 'inspectionItem', label: '送检项目', minWidth: 160 },
-      { prop: 'owner', label: '提交人', minWidth: 120 },
-      { prop: 'roomName', label: '实验室', minWidth: 120 },
-      { prop: 'status', label: '状态', minWidth: 110 },
-    ],
-    records: extensionMockData.samples,
-  },
-  eln: {
-    title: '电子实验记录本数据',
-    columns: [
-      { prop: 'entryNo', label: '记录编号', minWidth: 140 },
-      { prop: 'title', label: '标题', minWidth: 220 },
-      { prop: 'author', label: '作者', minWidth: 120 },
-      { prop: 'version', label: '版本', minWidth: 90 },
-      { prop: 'status', label: '状态', minWidth: 110 },
-      { prop: 'updatedAt', label: '更新时间', minWidth: 150 },
-    ],
-    records: extensionMockData.elnEntries,
-  },
-  research: {
-    title: '科研活动数据',
-    columns: [
-      { prop: 'projectNo', label: '项目编号', minWidth: 140 },
-      { prop: 'activityName', label: '活动名称', minWidth: 180 },
-      { prop: 'resourcesText', label: '资源占用', minWidth: 200 },
-      { prop: 'status', label: '状态', minWidth: 110 },
-      { prop: 'scheduledAt', label: '活动时间', minWidth: 150 },
-    ],
-    records: extensionMockData.researchActivities.map((item) => ({ ...item, resourcesText: item.resources.join('、') })),
-  },
-  panorama: {
-    title: '3D 全景展示数据',
-    columns: [
-      { prop: 'sceneNo', label: '场景编号', minWidth: 150 },
-      { prop: 'sceneName', label: '场景名称', minWidth: 200 },
-      { prop: 'resourceType', label: '资源类型', minWidth: 120 },
-      { prop: 'hotspotsText', label: '热点', minWidth: 240 },
-      { prop: 'visibility', label: '可见性', minWidth: 100 },
-    ],
-    records: extensionMockData.panoramas.map((item) => ({
-      ...item,
-      hotspotsText: extensionMockData.panoramaHotspots
-        .filter((hotspot) => hotspot.sceneNo === item.sceneNo)
-        .map((hotspot) => hotspot.name)
-        .join('、'),
-    })),
-  },
-  integration: {
-    title: '数据对接记录',
-    columns: [
-      { prop: 'clientId', label: '客户端编号', minWidth: 160 },
-      { prop: 'systemName', label: '系统名称', minWidth: 180 },
-      { prop: 'recentEndpoint', label: '最近调用接口', minWidth: 240 },
-      { prop: 'statusCodeText', label: '状态码', minWidth: 100 },
-      { prop: 'durationText', label: '耗时', minWidth: 90 },
-      { prop: 'status', label: '状态', minWidth: 100 },
-    ],
-    records: extensionMockData.apiClients.map((client) => {
-      const log = extensionMockData.apiLogs.find((item) => item.clientId === client.clientId)
-      return {
-        ...client,
-        statusCodeText: log?.statusCode ?? '-',
-        durationText: log ? `${log.durationMs}ms` : '-',
-      }
-    }),
-  },
-  deployment: {
-    title: '部署支撑数据',
-    columns: [
-      { prop: 'nodeNo', label: '节点编号', minWidth: 130 },
-      { prop: 'nodeName', label: '节点名称', minWidth: 200 },
-      { prop: 'ip', label: 'IP', minWidth: 120 },
-      { prop: 'serviceStatus', label: '服务状态', minWidth: 110 },
-      { prop: 'backupNo', label: '备份编号', minWidth: 130 },
-      { prop: 'backupStatus', label: '备份状态', minWidth: 110 },
-    ],
-    records: extensionMockData.serverNodes.map((node, index) => ({
-      ...node,
-      backupNo: extensionMockData.backupRecords[index]?.backupNo ?? '-',
-      backupStatus: extensionMockData.backupRecords[index]?.backupStatus ?? '-',
-    })),
-  },
+const tableColumns: Record<ExtensionModuleKey, DataColumn[]> = {
+  sample: [
+    { prop: 'sampleNo', label: '样品编号', minWidth: 140 },
+    { prop: 'sampleName', label: '样品名称', minWidth: 180 },
+    { prop: 'inspectionItem', label: '送检项目', minWidth: 160 },
+    { prop: 'ownerName', label: '提交人', minWidth: 120 },
+    { prop: 'roomName', label: '实验室', minWidth: 120 },
+    { prop: 'status', label: '状态', minWidth: 110 },
+  ],
+  eln: [
+    { prop: 'entryNo', label: '记录编号', minWidth: 140 },
+    { prop: 'title', label: '标题', minWidth: 220 },
+    { prop: 'author', label: '作者', minWidth: 120 },
+    { prop: 'version', label: '版本', minWidth: 90 },
+    { prop: 'status', label: '状态', minWidth: 110 },
+    { prop: 'updatedAt', label: '更新时间', minWidth: 150 },
+  ],
+  research: [
+    { prop: 'projectNo', label: '项目编号', minWidth: 140 },
+    { prop: 'activityName', label: '活动名称', minWidth: 180 },
+    { prop: 'resourcesText', label: '资源占用', minWidth: 200 },
+    { prop: 'status', label: '状态', minWidth: 110 },
+    { prop: 'scheduledAt', label: '活动时间', minWidth: 150 },
+  ],
+  panorama: [
+    { prop: 'sceneNo', label: '场景编号', minWidth: 150 },
+    { prop: 'sceneName', label: '场景名称', minWidth: 200 },
+    { prop: 'resourceType', label: '资源类型', minWidth: 120 },
+    { prop: 'visibility', label: '可见性', minWidth: 100 },
+  ],
+  integration: [
+    { prop: 'clientId', label: '客户端编号', minWidth: 160 },
+    { prop: 'systemName', label: '系统名称', minWidth: 180 },
+    { prop: 'recentEndpoint', label: '最近调用接口', minWidth: 240 },
+    { prop: 'statusCodeText', label: '状态码', minWidth: 100 },
+    { prop: 'durationText', label: '耗时', minWidth: 90 },
+    { prop: 'status', label: '状态', minWidth: 100 },
+  ],
+  deployment: [
+    { prop: 'nodeNo', label: '节点编号', minWidth: 130 },
+    { prop: 'nodeName', label: '节点名称', minWidth: 200 },
+    { prop: 'ip', label: 'IP', minWidth: 120 },
+    { prop: 'serviceStatus', label: '服务状态', minWidth: 110 },
+    { prop: 'backupNo', label: '最近备份', minWidth: 150 },
+    { prop: 'backupStatus', label: '备份状态', minWidth: 110 },
+  ],
 }
 
+const activeDataTable = ref<DataTable>({ title: '', columns: [], records: [] })
 const canManageIntegration = computed(() => auth.can('system:view') || auth.user?.userType === 'admin')
 const visibleModules = computed(() => modules.value.filter((item) => item.key !== 'panorama' && (item.key !== 'integration' || canManageIntegration.value)))
 const activeModule = computed(() => visibleModules.value.find((item) => item.key === activeKey.value) ?? visibleModules.value[0])
-const activeMockTable = computed(() => mockTables[activeModule.value?.key ?? activeKey.value])
-const activeHotspots = computed(() => extensionMockData.panoramaHotspots.filter((item) => item.sceneNo === 'PANO-2026-001'))
 const integrationClient = ref({
   clientId: 'iot-simulator',
   clientSecret: 'open-api-demo-secret',
@@ -245,6 +202,54 @@ async function runIntegrationDemo() {
   }
 }
 
+async function refreshActiveData() {
+  const module = activeModule.value
+  if (!module) {
+    return
+  }
+
+  try {
+    let records: Record<string, unknown>[] = []
+    if (module.key === 'sample') {
+      records = await extensionApi.samples() as unknown as Record<string, unknown>[]
+    } else if (module.key === 'eln') {
+      records = await extensionApi.elnEntries() as unknown as Record<string, unknown>[]
+    } else if (module.key === 'research') {
+      records = (await extensionApi.researchActivities()).map((item) => ({
+        ...item,
+        resourcesText: item.resources.join('、'),
+      })) as unknown as Record<string, unknown>[]
+    } else if (module.key === 'panorama') {
+      records = await extensionApi.panoramas() as unknown as Record<string, unknown>[]
+    } else if (module.key === 'integration') {
+      const [clients, logs] = await Promise.all([extensionApi.apiClients(), extensionApi.apiLogs()])
+      records = clients.map((client) => {
+        const log = logs.find((item) => item.clientId === client.clientId)
+        return {
+          ...client,
+          statusCodeText: log?.statusCode ?? '-',
+          durationText: log ? `${log.durationMs}ms` : '-',
+        }
+      })
+    } else if (module.key === 'deployment') {
+      const [nodes, backups] = await Promise.all([extensionApi.systemNodes(), extensionApi.systemBackups()])
+      records = nodes.map((node, index) => ({
+        ...node,
+        backupNo: backups[index]?.backupNo ?? '-',
+        backupStatus: backups[index]?.backupStatus ?? '-',
+      }))
+    }
+    activeDataTable.value = {
+      title: `${module.name}数据`,
+      columns: tableColumns[module.key],
+      records,
+    }
+  } catch (error: any) {
+    activeDataTable.value = { title: `${module.name}数据`, columns: tableColumns[module.key], records: [] }
+    ElMessage.error(error?.message ?? '加载真实数据失败')
+  }
+}
+
 onMounted(async () => {
   modules.value = await extensionApi.modules()
   if (activeKey.value === 'integration' && !canManageIntegration.value) {
@@ -256,12 +261,17 @@ onMounted(async () => {
   if (auth.hasRole('student')) {
     activeKey.value = 'eln'
   }
+  await refreshActiveData()
 })
 
 watch(visibleModules, (items) => {
   if (!items.some((item) => item.key === activeKey.value)) {
     activeKey.value = items[0]?.key ?? 'sample'
   }
+})
+
+watch(activeKey, () => {
+  void refreshActiveData()
 })
 </script>
 
@@ -337,28 +347,6 @@ watch(visibleModules, (items) => {
 
         <ExtensionSamplePanel v-if="activeModule.key === 'sample'" />
         <ExtensionElnPanel v-if="activeModule.key === 'eln'" />
-
-        <div v-if="activeModule.key === 'panorama'" class="panorama-preview">
-          <div class="panorama-canvas">
-            <div class="panorama-label">软件工程实验室 A302</div>
-            <button
-              v-for="(hotspot, index) in activeHotspots"
-              :key="hotspot.id"
-              class="hotspot"
-              :style="{ left: `${24 + index * 24}%`, top: `${36 + (index % 2) * 24}%` }"
-              type="button"
-            >
-              {{ index + 1 }}
-            </button>
-          </div>
-          <div class="hotspot-list">
-            <el-card v-for="hotspot in activeHotspots" :key="hotspot.id" shadow="never">
-              <h3>{{ hotspot.name }}</h3>
-              <p>{{ hotspot.description }}</p>
-              <el-tag size="small">{{ hotspot.targetType }}</el-tag>
-            </el-card>
-          </div>
-        </div>
 
         <template v-if="auth.hasRole('admin')">
         <div class="extension-section-title">接口清单</div>
@@ -533,7 +521,7 @@ watch(visibleModules, (items) => {
         </div>
 
         <template v-if="activeKey !== 'sample' && activeKey !== 'eln'">
-        <div class="extension-section-title">{{ activeMockTable.title }}</div>
+        <div class="extension-section-title">{{ activeDataTable.title }}</div>
         <el-alert
           :title="activeModule.key === 'integration'
             ? '可通过开放接口完成令牌签发、实验室查询、IoT 数据写入和调用日志审计。'
@@ -542,9 +530,9 @@ watch(visibleModules, (items) => {
           :closable="false"
           class="mock-alert"
         />
-        <el-table :data="activeMockTable.records" border>
+        <el-table :data="activeDataTable.records" border>
           <el-table-column
-            v-for="column in activeMockTable.columns"
+            v-for="column in activeDataTable.columns"
             :key="column.prop"
             :prop="column.prop"
             :label="column.label"

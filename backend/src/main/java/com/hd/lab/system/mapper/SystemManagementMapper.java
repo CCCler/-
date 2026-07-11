@@ -148,6 +148,46 @@ public interface SystemManagementMapper {
         """)
     List<Map<String, Object>> selectDataDictionaries();
 
+    @Select("""
+        SELECT id, level, service_name AS serviceName, message, logged_at AS loggedAt
+        FROM system_log
+        ORDER BY logged_at DESC, id DESC
+        LIMIT 100
+        """)
+    List<Map<String, Object>> selectSystemLogs();
+
+    @Select("""
+        SELECT id, host_name AS nodeName, host_name AS nodeNo, ip, role,
+               CASE status WHEN 'normal' THEN 'UP' WHEN 'warning' THEN 'DEGRADED'
+                   WHEN 'offline' THEN 'DOWN' ELSE status END AS serviceStatus,
+               last_check_at AS lastCheckAt
+        FROM server_node
+        WHERE deleted = 0
+        ORDER BY id
+        """)
+    List<Map<String, Object>> selectServerNodes();
+
+    @Select("""
+        SELECT id, CONCAT('BK-', DATE_FORMAT(created_at, '%Y%m%d'), '-', LPAD(id, 4, '0')) AS backupNo,
+               backup_type AS backupType, file_path AS target,
+               CASE status WHEN 'success' THEN '成功' WHEN 'failed' THEN '失败' ELSE status END AS backupStatus,
+               created_at AS createdAt
+        FROM backup_record
+        ORDER BY created_at DESC, id DESC
+        LIMIT 100
+        """)
+    List<Map<String, Object>> selectBackupRecords();
+
+    @Insert("""
+        INSERT INTO backup_record (backup_type, file_path, status, created_by)
+        VALUES (#{backupType}, #{filePath}, 'success', #{operatorId})
+        """)
+    int insertBackupRecord(@Param("backupType") String backupType, @Param("filePath") String filePath,
+                           @Param("operatorId") Long operatorId);
+
+    @Select("SELECT LAST_INSERT_ID()")
+    Long lastInsertId();
+
     @Select("SELECT 1")
     Integer pingDatabase();
 }
