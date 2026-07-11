@@ -3,6 +3,7 @@ package com.hd.lab.system.controller;
 import com.hd.lab.common.ApiResponse;
 import com.hd.lab.security.LoginUser;
 import com.hd.lab.system.dto.IdsRequest;
+import com.hd.lab.system.dto.BackupCreateRequest;
 import com.hd.lab.system.dto.StatusUpdateRequest;
 import com.hd.lab.system.dto.UserCreateRequest;
 import com.hd.lab.system.dto.UserUpdateRequest;
@@ -96,6 +97,27 @@ public class SystemController {
     @GetMapping("/api/system/health")
     public ApiResponse<Map<String, Object>> systemHealth() {
         return ApiResponse.success(systemService.health());
+    }
+
+    @GetMapping("/api/system/logs")
+    public ApiResponse<List<Map<String, Object>>> systemLogs() {
+        return ApiResponse.success(systemService.systemLogs());
+    }
+
+    @GetMapping("/api/system/nodes")
+    public ApiResponse<List<Map<String, Object>>> systemNodes() {
+        return ApiResponse.success(systemService.systemNodes());
+    }
+
+    @GetMapping("/api/system/backups")
+    public ApiResponse<List<Map<String, Object>>> backups() {
+        return ApiResponse.success(systemService.backups());
+    }
+
+    @PostMapping("/api/system/backups")
+    public ApiResponse<Map<String, Object>> createBackup(@Valid @RequestBody BackupCreateRequest request,
+                                                           @AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(systemService.createBackup(request.getBackupType(), request.getFilePath(), operatorId(loginUser)));
     }
 
     private Long operatorId(LoginUser loginUser) {

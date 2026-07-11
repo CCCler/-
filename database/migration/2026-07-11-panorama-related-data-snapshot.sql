@@ -4,9 +4,9 @@ START TRANSACTION;
 -- Replace only the two current panorama scenes and their related records.
 DELETE FROM panorama_hotspot WHERE scene_id IN (1, 2);
 
-DELETE FROM panorama_scene
-WHERE (id = 1 AND room_id = 3)
-   OR (id = 2 AND room_id = 1);
+-- The snapshot owns these scene IDs. Do not depend on the previous room mapping,
+-- otherwise an older local scene can survive and cause a duplicate primary key.
+DELETE FROM panorama_scene WHERE id IN (1, 2);
 
 DELETE FROM lab_equipment
 WHERE id IN (1,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40)
