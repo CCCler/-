@@ -22,7 +22,7 @@ mybatis-plus:
 
 app:
   qrcode:
-    frontend-base-url: http://192.168.60.176:5173
+    frontend-base-url: http://192.168.60.28:5173
   jwt:
     secret: lab-management-jwt-secret-key-please-change-2026
     expiration-seconds: 86400
