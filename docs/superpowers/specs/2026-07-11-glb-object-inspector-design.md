@@ -25,7 +25,7 @@ Each included object produces:
 
 ```json
 {
-  "object_name": "object_130",
+  "object_name": "Object_130",
   "type": "Mesh",
   "position": { "x": 0, "y": 0, "z": 0 },
   "boundingBox": { "x": 0, "y": 0, "z": 0 }

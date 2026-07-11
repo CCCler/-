@@ -28,7 +28,7 @@
 ### Task 3: Execute and verify
 
 - [ ] Execute the new migration twice against local `lab_management`; expect both runs to succeed.
-- [ ] Query the eight records and verify exact mappings: 9→`object_130`, 10→`object_156`, 11→`object_639`, 12→`object_597`, 13→`object_555`, 14→`object_429`, 16→`object_4`, 17→`object_106`.
+- [ ] Query the eight records and verify exact mappings: 9→`Object_130`, 10→`Object_156`, 11→`Object_639`, 12→`Object_597`, 13→`Object_555`, 14→`Object_429`, 16→`Object_4`, 17→`Object_106`.
 - [ ] Compare the before/after snapshot and confirm no field except `object_name` and `updated_at` changed.
 - [ ] Confirm no hotspot 05/06 records were created and the total hotspot row count is unchanged.
 - [ ] Run `git diff --check` and confirm only SQL migration files and plan documentation changed.

@@ -11,6 +11,33 @@ const gltfLoaderMocks = vi.hoisted(() => ({
   loadAsync: vi.fn(),
 }))
 
+const sceneMocks = vi.hoisted(() => ({
+  getObjectByName: vi.fn(),
+}))
+
+const controlsMocks = vi.hoisted(() => ({
+  instances: [] as Array<{
+    target: { x: number; y: number; z: number; set: ReturnType<typeof vi.fn>; copy: ReturnType<typeof vi.fn> }
+    update: ReturnType<typeof vi.fn>
+    addEventListener: ReturnType<typeof vi.fn>
+    dispose: ReturnType<typeof vi.fn>
+  }>,
+}))
+
+const gsapMocks = vi.hoisted(() => ({
+  timelines: [] as Array<{
+    to: ReturnType<typeof vi.fn>
+    kill: ReturnType<typeof vi.fn>
+  }>,
+  timeline: vi.fn(),
+}))
+
+const focusMocks = vi.hoisted(() => ({
+  calculateObjectFocus: vi.fn(),
+  parseHotspotPosition: vi.fn(),
+  calculateFallbackFocus: vi.fn(),
+}))
+
 function createModelScene() {
   return {
     children: [],
@@ -37,6 +64,36 @@ vi.mock('three/examples/jsm/utils/SkeletonUtils.js', () => ({
   clone: (model: unknown) => model,
 }))
 
+vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
+  OrbitControls: class {
+    target = { x: 0, y: 0, z: 0, set: vi.fn(), copy: vi.fn() }
+    update = vi.fn()
+    addEventListener = vi.fn()
+    dispose = vi.fn()
+    enableDamping = false
+    minDistance = 0
+    maxDistance = 0
+    minPolarAngle = 0
+    maxPolarAngle = 0
+
+    constructor() {
+      controlsMocks.instances.push(this)
+    }
+  },
+}))
+
+vi.mock('gsap', () => ({
+  gsap: {
+    timeline: gsapMocks.timeline,
+  },
+}))
+
+vi.mock('./panoramaCameraFocus', () => ({
+  calculateObjectFocus: focusMocks.calculateObjectFocus,
+  parseHotspotPosition: focusMocks.parseHotspotPosition,
+  calculateFallbackFocus: focusMocks.calculateFallbackFocus,
+}))
+
 vi.mock('three', () => {
   class Object3D {
     children: unknown[] = []
@@ -53,6 +110,9 @@ vi.mock('three', () => {
     traverse(callback: (child: Object3D) => void) {
       callback(this)
       this.children.forEach((child) => callback(child as Object3D))
+    }
+    getObjectByName(name: string) {
+      return sceneMocks.getObjectByName(name)
     }
   }
 
@@ -109,6 +169,22 @@ vi.mock('three', () => {
 describe('PanoramaExplorer', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    controlsMocks.instances.splice(0)
+    gsapMocks.timelines.splice(0)
+    gsapMocks.timeline.mockImplementation(() => {
+      const timeline = {
+        to: vi.fn().mockReturnThis(),
+        kill: vi.fn(),
+      }
+      gsapMocks.timelines.push(timeline)
+      return timeline
+    })
+    focusMocks.calculateObjectFocus.mockReturnValue({
+      target: { x: 1, y: 2, z: 3 },
+      position: { x: 4, y: 5, z: 6 },
+    })
+    focusMocks.parseHotspotPosition.mockReturnValue(null)
+    sceneMocks.getObjectByName.mockReturnValue({ name: 'Object_130' })
     apiMocks.panoramas.mockResolvedValue([
       {
         id: 1,
@@ -139,6 +215,7 @@ describe('PanoramaExplorer', () => {
           equipmentModel: 'lab.glb',
           equipmentStatus: 'available',
           modelType: 'chemical-fume-hood',
+          objectName: 'Object_130',
           positionJson: '{"x":-1.4,"y":1.1,"z":-1.2}',
         },
         {
@@ -154,6 +231,8 @@ describe('PanoramaExplorer', () => {
           equipmentModel: 'lab.glb',
           equipmentStatus: 'available',
           modelType: 'exhaust-fan',
+          objectName: 'Object_4',
+          positionJson: '{"x":3,"y":2,"z":1}',
         },
       ],
     })
@@ -190,5 +269,36 @@ describe('PanoramaExplorer', () => {
 
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('实验室排风扇')
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('EQ-LAB-FAN-001')
+  })
+
+  it('focuses the camera and orbit target on the named object when a hotspot is selected', async () => {
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(sceneMocks.getObjectByName).toHaveBeenCalledWith('Object_130')
+    expect(focusMocks.calculateObjectFocus).toHaveBeenCalled()
+    expect(gsapMocks.timeline).toHaveBeenCalled()
+    expect(gsapMocks.timelines[0].to).toHaveBeenCalledTimes(2)
+
+    sceneMocks.getObjectByName.mockReturnValue({ name: 'Object_4' })
+    await wrapper.get('[data-test="hotspot-select"]').setValue('32')
+
+    expect(sceneMocks.getObjectByName).toHaveBeenCalledWith('Object_4')
+  })
+
+  it('uses position JSON when the named object cannot be found', async () => {
+    sceneMocks.getObjectByName.mockReturnValue(undefined)
+    focusMocks.parseHotspotPosition.mockReturnValue({ x: 3, y: 2, z: 1 })
+    focusMocks.calculateFallbackFocus.mockReturnValue({
+      target: { x: 3, y: 2, z: 1 },
+      position: { x: 6, y: 4, z: 5 },
+    })
+
+    mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(focusMocks.parseHotspotPosition).toHaveBeenCalledWith('{"x":-1.4,"y":1.1,"z":-1.2}')
+    expect(focusMocks.calculateFallbackFocus).toHaveBeenCalled()
+    expect(gsapMocks.timeline).toHaveBeenCalled()
   })
 })

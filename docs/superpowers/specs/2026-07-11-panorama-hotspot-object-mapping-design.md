@@ -10,14 +10,14 @@ Update exactly these existing `panorama_hotspot` records:
 
 | Hotspot ID | Existing name | Target ID | Object name |
 |---:|---|---:|---|
-| 9 | 化学通风柜01 | 25 | `object_130` |
-| 10 | 化学通风柜02 | 26 | `object_156` |
-| 11 | 万向排风罩01 | 27 | `object_639` |
-| 12 | 万向排风罩02 | 28 | `object_597` |
-| 13 | 万向排风罩03 | 29 | `object_555` |
-| 14 | 万象排风罩04 | 30 | `object_429` |
-| 16 | 实验室排风扇 | 32 | `object_4` |
-| 17 | 实验室排风主管道 | 33 | `object_106` |
+| 9 | 化学通风柜01 | 25 | `Object_130` |
+| 10 | 化学通风柜02 | 26 | `Object_156` |
+| 11 | 万向排风罩01 | 27 | `Object_639` |
+| 12 | 万向排风罩02 | 28 | `Object_597` |
+| 13 | 万向排风罩03 | 29 | `Object_555` |
+| 14 | 万象排风罩04 | 30 | `Object_429` |
+| 16 | 实验室排风扇 | 32 | `Object_4` |
+| 17 | 实验室排风主管道 | 33 | `Object_106` |
 
 Record 14 is intentionally treated as the supplied 万向排风罩04 mapping despite the existing 万象排风罩04 spelling. This change does not rename it.
 
