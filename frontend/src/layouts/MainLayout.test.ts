@@ -18,6 +18,7 @@ vi.mock('../stores/app', () => ({
 vi.mock('../stores/auth', () => ({
   useAuthStore: () => ({
     user: { realName: '测试管理员' },
+    permissions: ['dashboard:view'],
     menus: [],
     can: () => true,
     logout: authState.logout,
@@ -57,6 +58,7 @@ describe('MainLayout sidebar', () => {
     expect(wrapper.find('[data-test="desktop-sidebar"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="mobile-menu-button"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="mobile-sidebar-drawer"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="ai-trigger"]').exists()).toBe(true)
     expect(wrapper.find('.lab-sidebar__footer').text()).toContain('测试管理员')
     expect(wrapper.find('[data-test="sidebar-logout"]').exists()).toBe(true)
     expect(wrapper.find('.lab-topbar__user').exists()).toBe(false)

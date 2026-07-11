@@ -26,3 +26,11 @@ app:
   jwt:
     secret: lab-management-jwt-secret-key-please-change-2026
     expiration-seconds: 86400
+
+deepseek:
+  base-url: https://api.deepseek.com
+  model: deepseek-v4-flash
+  api-key: ${DEEPSEEK_API_KEY:}
+  timeout-seconds: 20
+  max-input-length: 2000
+  max-output-tokens: 800

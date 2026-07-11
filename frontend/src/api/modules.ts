@@ -1,4 +1,6 @@
 import type {
+  AiChatRequest,
+  AiChatResponse,
   ApprovalPayload,
   BorrowPayload,
   BusinessRecord,
@@ -60,6 +62,13 @@ import type {
 import { http, unwrapApiResponse } from './client'
 
 type BusinessModule = 'equipment' | 'rooms' | 'safety' | 'materials'
+
+export const aiApi = {
+  async chat(payload: AiChatRequest): Promise<AiChatResponse> {
+    const response = await http.post('/ai/chat', payload)
+    return unwrapApiResponse(response.data)
+  },
+}
 
 function normalizeUser(user: Partial<CurrentUser>): CurrentUser {
   return {
