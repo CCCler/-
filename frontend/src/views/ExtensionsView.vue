@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { extensionApi } from '../api/modules'
 import ResearchWorkspace from '../components/ResearchWorkspace.vue'
+import DeploymentSupportWorkspace from '../components/DeploymentSupportWorkspace.vue'
 import ExtensionSamplePanel from '../components/ExtensionSamplePanel.vue'
 import ExtensionElnPanel from '../components/ExtensionElnPanel.vue'
 import { useAuthStore } from '../stores/auth'
@@ -12,67 +13,6 @@ const auth = useAuthStore()
 const activeKey = ref<ExtensionModuleKey>('sample')
 const modules = ref<ExtensionModuleOverview[]>([])
 
-type DataColumn = {
-  prop: string
-  label: string
-  minWidth?: number
-}
-
-type DataTable = {
-  title: string
-  columns: DataColumn[]
-  records: Record<string, unknown>[]
-}
-
-const tableColumns: Record<ExtensionModuleKey, DataColumn[]> = {
-  sample: [
-    { prop: 'sampleNo', label: '样品编号', minWidth: 140 },
-    { prop: 'sampleName', label: '样品名称', minWidth: 180 },
-    { prop: 'inspectionItem', label: '送检项目', minWidth: 160 },
-    { prop: 'ownerName', label: '提交人', minWidth: 120 },
-    { prop: 'roomName', label: '实验室', minWidth: 120 },
-    { prop: 'status', label: '状态', minWidth: 110 },
-  ],
-  eln: [
-    { prop: 'entryNo', label: '记录编号', minWidth: 140 },
-    { prop: 'title', label: '标题', minWidth: 220 },
-    { prop: 'author', label: '作者', minWidth: 120 },
-    { prop: 'version', label: '版本', minWidth: 90 },
-    { prop: 'status', label: '状态', minWidth: 110 },
-    { prop: 'updatedAt', label: '更新时间', minWidth: 150 },
-  ],
-  research: [
-    { prop: 'projectNo', label: '项目编号', minWidth: 140 },
-    { prop: 'activityName', label: '活动名称', minWidth: 180 },
-    { prop: 'resourcesText', label: '资源占用', minWidth: 200 },
-    { prop: 'status', label: '状态', minWidth: 110 },
-    { prop: 'scheduledAt', label: '活动时间', minWidth: 150 },
-  ],
-  panorama: [
-    { prop: 'sceneNo', label: '场景编号', minWidth: 150 },
-    { prop: 'sceneName', label: '场景名称', minWidth: 200 },
-    { prop: 'resourceType', label: '资源类型', minWidth: 120 },
-    { prop: 'visibility', label: '可见性', minWidth: 100 },
-  ],
-  integration: [
-    { prop: 'clientId', label: '客户端编号', minWidth: 160 },
-    { prop: 'systemName', label: '系统名称', minWidth: 180 },
-    { prop: 'recentEndpoint', label: '最近调用接口', minWidth: 240 },
-    { prop: 'statusCodeText', label: '状态码', minWidth: 100 },
-    { prop: 'durationText', label: '耗时', minWidth: 90 },
-    { prop: 'status', label: '状态', minWidth: 100 },
-  ],
-  deployment: [
-    { prop: 'nodeNo', label: '节点编号', minWidth: 130 },
-    { prop: 'nodeName', label: '节点名称', minWidth: 200 },
-    { prop: 'ip', label: 'IP', minWidth: 120 },
-    { prop: 'serviceStatus', label: '服务状态', minWidth: 110 },
-    { prop: 'backupNo', label: '最近备份', minWidth: 150 },
-    { prop: 'backupStatus', label: '备份状态', minWidth: 110 },
-  ],
-}
-
-const activeDataTable = ref<DataTable>({ title: '', columns: [], records: [] })
 const canManageIntegration = computed(() => auth.can('system:view') || auth.user?.userType === 'admin')
 const visibleModules = computed(() => modules.value.filter((item) => item.key !== 'panorama' && (item.key !== 'integration' || canManageIntegration.value)))
 const activeModule = computed(() => visibleModules.value.find((item) => item.key === activeKey.value) ?? visibleModules.value[0])
@@ -202,54 +142,6 @@ async function runIntegrationDemo() {
   }
 }
 
-async function refreshActiveData() {
-  const module = activeModule.value
-  if (!module) {
-    return
-  }
-
-  try {
-    let records: Record<string, unknown>[] = []
-    if (module.key === 'sample') {
-      records = await extensionApi.samples() as unknown as Record<string, unknown>[]
-    } else if (module.key === 'eln') {
-      records = await extensionApi.elnEntries() as unknown as Record<string, unknown>[]
-    } else if (module.key === 'research') {
-      records = (await extensionApi.researchActivities()).map((item) => ({
-        ...item,
-        resourcesText: item.resources.join('、'),
-      })) as unknown as Record<string, unknown>[]
-    } else if (module.key === 'panorama') {
-      records = await extensionApi.panoramas() as unknown as Record<string, unknown>[]
-    } else if (module.key === 'integration') {
-      const [clients, logs] = await Promise.all([extensionApi.apiClients(), extensionApi.apiLogs()])
-      records = clients.map((client) => {
-        const log = logs.find((item) => item.clientId === client.clientId)
-        return {
-          ...client,
-          statusCodeText: log?.statusCode ?? '-',
-          durationText: log ? `${log.durationMs}ms` : '-',
-        }
-      })
-    } else if (module.key === 'deployment') {
-      const [nodes, backups] = await Promise.all([extensionApi.systemNodes(), extensionApi.systemBackups()])
-      records = nodes.map((node, index) => ({
-        ...node,
-        backupNo: backups[index]?.backupNo ?? '-',
-        backupStatus: backups[index]?.backupStatus ?? '-',
-      }))
-    }
-    activeDataTable.value = {
-      title: `${module.name}数据`,
-      columns: tableColumns[module.key],
-      records,
-    }
-  } catch (error: any) {
-    activeDataTable.value = { title: `${module.name}数据`, columns: tableColumns[module.key], records: [] }
-    ElMessage.error(error?.message ?? '加载真实数据失败')
-  }
-}
-
 onMounted(async () => {
   modules.value = await extensionApi.modules()
   if (activeKey.value === 'integration' && !canManageIntegration.value) {
@@ -261,7 +153,6 @@ onMounted(async () => {
   if (auth.hasRole('student')) {
     activeKey.value = 'eln'
   }
-  await refreshActiveData()
 })
 
 watch(visibleModules, (items) => {
@@ -270,22 +161,18 @@ watch(visibleModules, (items) => {
   }
 })
 
-watch(activeKey, () => {
-  void refreshActiveData()
-})
 </script>
 
 <template>
   <div>
     <div class="lab-page-header">
       <div>
-        <h1>扩展模块</h1>
-        <p>集中管理样品送检、电子实验记录、科研活动、全景展示、数据对接与部署支撑能力。</p>
+        <h1>扩展业务工作台</h1>
+        <p>集中办理样品送检、电子实验记录、科研活动、数据对接与部署支撑业务。</p>
       </div>
       <div class="extension-header-tags">
-        <el-tag type="info">模块管理</el-tag>
-        <el-tag type="success">开放接口</el-tag>
-        <el-tag type="primary">运行审计</el-tag>
+        <el-tag type="success">真实接口</el-tag>
+        <el-tag type="primary">业务办理</el-tag>
       </div>
     </div>
 
@@ -305,71 +192,11 @@ watch(activeKey, () => {
           <ResearchWorkspace />
         </template>
 
+        <DeploymentSupportWorkspace v-else-if="activeModule.key === 'deployment'" />
+
         <template v-else>
-        <section class="extension-hero">
-          <div>
-            <div class="extension-kicker">{{ activeModule.subsystem }}</div>
-            <h2>{{ activeModule.name }}</h2>
-            <p>{{ activeModule.description }}</p>
-          </div>
-          <div class="extension-status-stack">
-            <el-tag v-for="status in activeModule.statuses" :key="status" :type="statusTagType(status)">
-              {{ status }}
-            </el-tag>
-          </div>
-        </section>
-
-        <el-descriptions :column="1" border class="extension-descriptions">
-          <el-descriptions-item label="参与角色">
-            <el-tag v-for="role in activeModule.roles" :key="role" class="inline-tag" effect="plain">
-              {{ role }}
-            </el-tag>
-          </el-descriptions-item>
-          <el-descriptions-item label="核心数据表">
-            <el-tag v-for="table in activeModule.tables" :key="table" class="inline-tag" type="info" effect="plain">
-              {{ table }}
-            </el-tag>
-          </el-descriptions-item>
-          <el-descriptions-item label="典型流程">
-            <el-steps :active="activeModule.flow.length" finish-status="success" simple>
-              <el-step v-for="step in activeModule.flow" :key="step" :title="step" />
-            </el-steps>
-          </el-descriptions-item>
-        </el-descriptions>
-
-        <div class="extension-section-title">核心功能项</div>
-        <div class="feature-grid">
-          <el-card v-for="feature in activeModule.features" :key="feature.title" shadow="never" class="feature-card">
-            <h3>{{ feature.title }}</h3>
-            <p>{{ feature.description }}</p>
-          </el-card>
-        </div>
-
         <ExtensionSamplePanel v-if="activeModule.key === 'sample'" />
         <ExtensionElnPanel v-if="activeModule.key === 'eln'" />
-
-        <template v-if="auth.hasRole('admin')">
-        <div class="extension-section-title">接口清单</div>
-        <el-table :data="activeModule.endpoints" border>
-          <el-table-column prop="feature" label="功能" min-width="120" />
-          <el-table-column prop="method" label="方法" width="90">
-            <template #default="{ row }">
-              <el-tag :type="row.method === 'GET' ? 'success' : row.method === 'POST' ? 'primary' : 'warning'" effect="plain">
-                {{ row.method }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="path" label="接口路径" min-width="230" />
-          <el-table-column prop="request" label="请求要点" min-width="180" />
-          <el-table-column prop="response" label="响应要点" min-width="180" />
-          <el-table-column prop="permission" label="权限" min-width="140" />
-          <el-table-column prop="status" label="状态" min-width="130">
-            <template #default="{ row }">
-              <el-tag :type="statusTagType(row.status)">{{ row.status }}</el-tag>
-            </template>
-          </el-table-column>
-        </el-table>
-        </template>
 
         <div v-if="activeModule.key === 'integration'" class="integration-workbench">
           <div class="extension-section-title">对接管理</div>
@@ -520,33 +347,6 @@ watch(activeKey, () => {
           </div>
         </div>
 
-        <template v-if="activeKey !== 'sample' && activeKey !== 'eln'">
-        <div class="extension-section-title">{{ activeDataTable.title }}</div>
-        <el-alert
-          :title="activeModule.key === 'integration'
-            ? '可通过开放接口完成令牌签发、实验室查询、IoT 数据写入和调用日志审计。'
-            : '当前模块展示核心数据与接口口径，便于统一管理扩展业务能力。'"
-          type="info"
-          :closable="false"
-          class="mock-alert"
-        />
-        <el-table :data="activeDataTable.records" border>
-          <el-table-column
-            v-for="column in activeDataTable.columns"
-            :key="column.prop"
-            :prop="column.prop"
-            :label="column.label"
-            :min-width="column.minWidth"
-          >
-            <template #default="{ row }">
-              <el-tag v-if="column.prop.toLowerCase().includes('status')" :type="statusTagType(String(row[column.prop]))">
-                {{ row[column.prop] }}
-              </el-tag>
-              <span v-else>{{ row[column.prop] }}</span>
-            </template>
-          </el-table-column>
-        </el-table>
-        </template>
       </template>
       </template>
     </el-card>
@@ -583,134 +383,10 @@ watch(activeKey, () => {
   color: var(--el-text-color-regular);
 }
 
-.extension-hero {
-  display: flex;
-  gap: 24px;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 20px;
-  margin-bottom: 16px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background: var(--el-fill-color-lighter);
-}
-
-.extension-kicker {
-  margin-bottom: 8px;
-  color: var(--el-color-primary);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.extension-hero h2 {
-  margin: 0 0 8px;
-  font-size: 24px;
-}
-
-.extension-hero p {
-  max-width: 780px;
-  margin: 0;
-  color: var(--el-text-color-regular);
-  line-height: 1.7;
-}
-
-.extension-status-stack {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-  min-width: 220px;
-}
-
-.extension-descriptions {
-  margin-bottom: 22px;
-}
-
-.inline-tag {
-  margin: 3px 8px 3px 0;
-}
-
 .extension-section-title {
   margin: 22px 0 12px;
   font-size: 16px;
   font-weight: 700;
-}
-
-.feature-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-}
-
-.feature-card {
-  border-radius: 8px;
-}
-
-.feature-card h3,
-.hotspot-list h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
-}
-
-.feature-card p,
-.hotspot-list p {
-  margin: 0;
-  color: var(--el-text-color-regular);
-  line-height: 1.6;
-}
-
-.panorama-preview {
-  display: grid;
-  grid-template-columns: minmax(280px, 1.35fr) minmax(220px, 0.65fr);
-  gap: 16px;
-  margin-top: 18px;
-}
-
-.panorama-canvas {
-  position: relative;
-  min-height: 280px;
-  overflow: hidden;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background:
-    linear-gradient(160deg, rgba(52, 137, 219, 0.25), rgba(38, 180, 129, 0.14)),
-    repeating-linear-gradient(90deg, rgba(40, 80, 120, 0.14) 0, rgba(40, 80, 120, 0.14) 2px, transparent 2px, transparent 42px),
-    var(--el-fill-color);
-}
-
-.panorama-label {
-  position: absolute;
-  left: 18px;
-  top: 18px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  color: var(--el-text-color-primary);
-  background: rgba(255, 255, 255, 0.86);
-  font-weight: 700;
-}
-
-.hotspot {
-  position: absolute;
-  display: inline-flex;
-  width: 30px;
-  height: 30px;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  color: #fff;
-  background: var(--el-color-primary);
-  box-shadow: 0 8px 18px rgba(24, 45, 80, 0.22);
-  cursor: pointer;
-}
-
-.hotspot-list {
-  display: grid;
-  gap: 10px;
-}
-
-.mock-alert {
-  margin-bottom: 12px;
 }
 
 .integration-workbench {
@@ -767,15 +443,9 @@ watch(activeKey, () => {
 }
 
 @media (max-width: 900px) {
-  .extension-hero,
-  .panorama-preview,
   .integration-grid,
   .reading-form {
     grid-template-columns: 1fr;
-  }
-
-  .extension-hero {
-    display: block;
   }
 
   .integration-toolbar {
@@ -783,9 +453,5 @@ watch(activeKey, () => {
     flex-direction: column;
   }
 
-  .extension-status-stack {
-    justify-content: flex-start;
-    margin-top: 14px;
-  }
 }
 </style>
