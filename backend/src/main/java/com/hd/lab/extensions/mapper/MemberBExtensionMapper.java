@@ -44,6 +44,7 @@ public interface MemberBExtensionMapper {
         """)
     Map<String, Object> selectPanoramaScene(@Param("id") Long id);
 
+    // Expose the existing equipment QR endpoint; panorama does not generate QR codes itself.
     @Select("""
         SELECT ph.id,
                CONCAT('PANO-', DATE_FORMAT(ps.created_at, '%Y'), '-', LPAD(ps.id, 3, '0')) AS sceneNo,
@@ -61,7 +62,11 @@ public interface MemberBExtensionMapper {
                le.name AS equipmentName,
                le.equipment_type AS equipmentType,
                le.model AS equipmentModel,
-               le.status AS equipmentStatus
+               le.status AS equipmentStatus,
+               CASE
+                   WHEN le.id IS NOT NULL THEN CONCAT('/api/equipment/', le.id, '/qrcode')
+                   ELSE NULL
+               END AS equipmentQrcodeUrl
         FROM panorama_hotspot ph
         INNER JOIN panorama_scene ps ON ps.id = ph.scene_id
         LEFT JOIN lab_equipment le ON le.id = ph.target_id

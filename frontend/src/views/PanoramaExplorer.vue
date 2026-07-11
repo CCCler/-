@@ -7,7 +7,7 @@ import { gsap } from 'gsap'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { extensionApi } from '../api/modules'
+import { equipmentApi, extensionApi } from '../api/modules'
 import type { PanoramaHotspot, PanoramaScene } from '../types/api'
 import { calculateFallbackFocus, calculateObjectFocus, parseHotspotPosition } from './panoramaCameraFocus'
 import { labModelUrl } from './panoramaModels'
@@ -23,6 +23,9 @@ const selectedHotspotId = ref<number>()
 const loading = ref(false)
 const modelError = ref('')
 const canvasHost = ref<HTMLElement>()
+const qrcodeVisible = ref(false)
+const qrcodeLoading = ref(false)
+const qrcodeImageUrl = ref('')
 
 let threeScene: THREE.Scene | null = null
 let camera: THREE.PerspectiveCamera | null = null
@@ -135,9 +138,35 @@ function loadModel(url: string) {
 }
 
 function selectHotspot(hotspot: PanoramaHotspot) {
+  if (selectedHotspot.value?.id !== hotspot.id) {
+    releaseQrcodeImage()
+    qrcodeVisible.value = false
+  }
   selectedHotspot.value = hotspot
   selectedHotspotId.value = hotspot.id
   focusHotspot(hotspot)
+}
+
+// QR generation stays in the equipment module; panorama only displays its existing PNG response.
+function releaseQrcodeImage() {
+  if (qrcodeImageUrl.value) URL.revokeObjectURL(qrcodeImageUrl.value)
+  qrcodeImageUrl.value = ''
+}
+
+async function openEquipmentQrcode() {
+  const hotspot = selectedHotspot.value
+  if (!hotspot?.targetId || !hotspot.equipmentQrcodeUrl) return
+
+  releaseQrcodeImage()
+  qrcodeVisible.value = true
+  qrcodeLoading.value = true
+  try {
+    qrcodeImageUrl.value = await equipmentApi.generateQRCode(hotspot.targetId)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '设备二维码加载失败')
+  } finally {
+    qrcodeLoading.value = false
+  }
 }
 
 function selectHotspotById(id: number | string) {
@@ -252,6 +281,7 @@ onBeforeUnmount(() => {
   canvasHost.value?.removeEventListener('click', onCanvasClick)
   window.removeEventListener('resize', resizeRenderer)
   stopFocusAnimation()
+  releaseQrcodeImage()
   controls?.dispose()
   renderer?.dispose()
   modelCache.clear()
@@ -339,9 +369,41 @@ onBeforeUnmount(() => {
               <dd>{{ selectedHotspot.targetId }}</dd>
             </div>
           </dl>
+          <el-button
+            v-if="selectedHotspot.targetId && selectedHotspot.equipmentQrcodeUrl"
+            class="device-qrcode-button"
+            data-test="hotspot-qrcode-button"
+            type="primary"
+            @click="openEquipmentQrcode"
+          >
+            设备二维码
+          </el-button>
         </div>
       </aside>
     </section>
+
+    <el-dialog
+      v-model="qrcodeVisible"
+      data-test="hotspot-qrcode-dialog"
+      title="设备二维码"
+      width="420px"
+      @closed="releaseQrcodeImage"
+    >
+      <div v-loading="qrcodeLoading" class="hotspot-qrcode-panel">
+        <strong>{{ selectedHotspot?.equipmentName ?? selectedHotspot?.name }}</strong>
+        <span>{{ selectedHotspot?.equipmentAssetNo ?? '' }}</span>
+        <img
+          v-if="qrcodeImageUrl"
+          :src="qrcodeImageUrl"
+          :alt="`${selectedHotspot?.equipmentName ?? selectedHotspot?.name}二维码`"
+          data-test="hotspot-qrcode-image"
+        />
+        <el-empty v-else-if="!qrcodeLoading" description="暂无二维码" />
+      </div>
+      <template #footer>
+        <el-button @click="qrcodeVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -464,6 +526,28 @@ onBeforeUnmount(() => {
 
 .device-card dd {
   margin: 3px 0 0;
+}
+
+.device-qrcode-button {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.hotspot-qrcode-panel {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  min-height: 260px;
+}
+
+.hotspot-qrcode-panel span {
+  color: var(--el-text-color-secondary);
+}
+
+.hotspot-qrcode-panel img {
+  width: min(280px, 100%);
+  aspect-ratio: 1;
+  object-fit: contain;
 }
 
 .empty-module {

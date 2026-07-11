@@ -3,6 +3,7 @@ package com.hd.lab.extensions;
 import com.hd.lab.extensions.mapper.MemberBExtensionMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.apache.ibatis.annotations.Select;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -19,6 +20,18 @@ class MemberBExtensionServiceTest {
 
     private final MemberBExtensionMapper mapper = mock(MemberBExtensionMapper.class);
     private final MemberBExtensionService service = new MemberBExtensionService(mapper);
+
+    @Test
+    void panoramaHotspotQueryReturnsExistingEquipmentQrcodeEndpoint() throws NoSuchMethodException {
+        Select select = MemberBExtensionMapper.class
+            .getMethod("selectHotspotsBySceneId", Long.class)
+            .getAnnotation(Select.class);
+
+        assertThat(String.join("\n", select.value()))
+            .contains("equipmentQrcodeUrl")
+            .contains("/api/equipment/")
+            .contains("/qrcode");
+    }
 
     @Test
     void panoramaHotspotRequestSupportsThreeDimensionalPlacement() {
@@ -82,6 +95,7 @@ class MemberBExtensionServiceTest {
         hotspot.put("z", new BigDecimal("0.0000"));
         hotspot.put("modelType", "workstation");
         hotspot.put("positionJson", "{\"x\":1.2,\"y\":0.8,\"z\":-2.4}");
+        hotspot.put("equipmentQrcodeUrl", "/api/equipment/1/qrcode");
 
         when(mapper.selectPanoramaScene(1L)).thenReturn(scene);
         when(mapper.selectHotspotsBySceneId(1L)).thenReturn(List.of(hotspot));
@@ -94,6 +108,7 @@ class MemberBExtensionServiceTest {
             .first()
             .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
             .containsEntry("modelType", "workstation")
+            .containsEntry("equipmentQrcodeUrl", "/api/equipment/1/qrcode")
             .containsKey("positionJson");
     }
 

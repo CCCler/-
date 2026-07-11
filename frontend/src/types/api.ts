@@ -473,6 +473,7 @@ export interface PanoramaHotspot {
   equipmentType?: string
   equipmentModel?: string
   equipmentStatus?: string
+  equipmentQrcodeUrl?: string
 }
 
 export interface VisitLog {

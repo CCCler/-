@@ -5,6 +5,7 @@ import PanoramaExplorer from './PanoramaExplorer.vue'
 const apiMocks = vi.hoisted(() => ({
   panoramas: vi.fn(),
   panoramaScene: vi.fn(),
+  generateQRCode: vi.fn(),
 }))
 
 const gltfLoaderMocks = vi.hoisted(() => ({
@@ -38,6 +39,10 @@ const focusMocks = vi.hoisted(() => ({
   calculateFallbackFocus: vi.fn(),
 }))
 
+const qrcodeMocks = vi.hoisted(() => ({
+  revokeObjectURL: vi.fn(),
+}))
+
 function createModelScene() {
   return {
     children: [],
@@ -52,6 +57,9 @@ function createModelScene() {
 
 vi.mock('../api/modules', () => ({
   extensionApi: apiMocks,
+  equipmentApi: {
+    generateQRCode: apiMocks.generateQRCode,
+  },
 }))
 
 vi.mock('three/examples/jsm/loaders/GLTFLoader.js', () => ({
@@ -169,6 +177,10 @@ vi.mock('three', () => {
 describe('PanoramaExplorer', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: qrcodeMocks.revokeObjectURL,
+    })
     controlsMocks.instances.splice(0)
     gsapMocks.timelines.splice(0)
     gsapMocks.timeline.mockImplementation(() => {
@@ -215,6 +227,7 @@ describe('PanoramaExplorer', () => {
           equipmentType: 'chemical-fume-hood',
           equipmentModel: 'lab.glb',
           equipmentStatus: 'available',
+          equipmentQrcodeUrl: '/api/equipment/25/qrcode',
           modelType: 'chemical-fume-hood',
           objectName: 'Object_130',
           positionJson: '{"x":-1.4,"y":1.1,"z":-1.2}',
@@ -238,6 +251,7 @@ describe('PanoramaExplorer', () => {
       ],
     })
     gltfLoaderMocks.loadAsync.mockImplementation(async () => ({ scene: createModelScene() }))
+    apiMocks.generateQRCode.mockResolvedValue('blob:panorama-qrcode')
   })
 
   it('shows database-backed hotspot descriptions without overlay equipment models', async () => {
@@ -286,6 +300,41 @@ describe('PanoramaExplorer', () => {
 
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('实验室排风扇')
     expect(wrapper.get('[data-test="device-card"]').text()).toContain('EQ-LAB-FAN-001')
+  })
+
+  it('loads the existing equipment QR code in a hotspot dialog', async () => {
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    await wrapper.get('[data-test="hotspot-qrcode-button"]').trigger('click')
+    await flushPromises()
+
+    expect(apiMocks.generateQRCode).toHaveBeenCalledWith(25)
+    expect(wrapper.find('[data-test="hotspot-qrcode-dialog"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="hotspot-qrcode-image"]').attributes('src')).toBe('blob:panorama-qrcode')
+
+    wrapper.unmount()
+    expect(qrcodeMocks.revokeObjectURL).toHaveBeenCalledWith('blob:panorama-qrcode')
+  })
+
+  it('hides the QR button when a hotspot is not linked to equipment', async () => {
+    apiMocks.panoramaScene.mockResolvedValue({
+      id: 1,
+      sceneNo: 'PANO-2026-001',
+      sceneName: 'A301 lab scene',
+      hotspots: [{
+        id: 99,
+        sceneNo: 'PANO-2026-001',
+        name: 'Safety exit',
+        targetType: 'safety',
+        description: 'Emergency exit',
+      }],
+    })
+
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="hotspot-qrcode-button"]').exists()).toBe(false)
   })
 
   it('focuses the camera and orbit target on the named object when a hotspot is selected', async () => {
