@@ -98,17 +98,25 @@ async function doAction(key: ActionKey, fn: () => Promise<unknown>) {
 }
 
 async function submitSample() {
+  if (!sampleForm.sampleName.trim() || !sampleForm.sampleType.trim()) {
+    ElMessage.warning('请填写样品名称和样品类型')
+    return
+  }
   await doAction('createSample', () => extensionApi.createSample({
-    sampleName: sampleForm.sampleName, sampleType: sampleForm.sampleType,
+    sampleName: sampleForm.sampleName.trim(), sampleType: sampleForm.sampleType.trim(),
     inspectionItem: sampleForm.inspectionItem || undefined,
   } as any))
 }
 
 async function submitApplication() {
+  if (!applicationForm.sampleId.trim() || !applicationForm.inspectionItem.trim()) {
+    ElMessage.warning('请填写样品编号和检测项目')
+    return
+  }
   actionLoading.value = 'createApplication'
   try {
     const result: any = await extensionApi.createInspectionApplication({
-      sampleNo: applicationForm.sampleId, inspectionItem: applicationForm.inspectionItem,
+      sampleNo: applicationForm.sampleId.trim(), inspectionItem: applicationForm.inspectionItem.trim(),
       description: applicationForm.description || undefined,
     } as any)
     ElMessage.success(`申请创建成功！任务编号：${result.taskNo}（已自动创建，可用于分派）`)
@@ -122,6 +130,10 @@ async function submitApplication() {
 }
 
 async function submitAssignTask() {
+  if (!taskForm.taskNo.trim() || !taskForm.assigneeId) {
+    ElMessage.warning('请选择待分派任务和检测人员')
+    return
+  }
   await doAction('assignTask', () => extensionApi.assignInspectionTask({
     taskNo: taskForm.taskNo,
     assigneeId: taskForm.assigneeId ? Number(taskForm.assigneeId) : undefined,
@@ -130,8 +142,12 @@ async function submitAssignTask() {
 }
 
 async function submitReport() {
+  if (!reportForm.taskNo.trim() || !reportForm.conclusion.trim()) {
+    ElMessage.warning('请填写任务编号和检测结论')
+    return
+  }
   await doAction('createReport', () => extensionApi.createInspectionReport({
-    taskNo: reportForm.taskNo, conclusion: reportForm.conclusion,
+    taskNo: reportForm.taskNo.trim(), conclusion: reportForm.conclusion.trim(),
   } as any))
 }
 
@@ -187,10 +203,10 @@ onMounted(() => { loadData(); loadUsers() })
       <el-table-column prop="createdAt" label="创建时间" min-width="150" />
       <el-table-column label="操作" min-width="160" fixed="right">
         <template #default="{ row }">
-          <el-button v-if="auth.hasRole('manager', 'admin') && row.status === 'pending'" size="small" type="warning" @click="taskForm.taskNo = row.taskNo; openDialog('assignTask')">
+          <el-button v-if="auth.hasRole('manager', 'admin') && row.status === 'pending'" size="small" type="warning" @click="openDialog('assignTask'); taskForm.taskNo = row.taskNo">
             分派
           </el-button>
-          <el-button v-if="row.status === 'assigned'" size="small" type="success" @click="reportForm.taskNo = row.taskNo; openDialog('createReport')">
+          <el-button v-if="row.status === 'assigned'" size="small" type="success" @click="openDialog('createReport'); reportForm.taskNo = row.taskNo">
             归档
           </el-button>
           <el-tag v-else-if="row.status === 'completed'" type="info">已完成</el-tag>
