@@ -7,6 +7,7 @@ import { useAuthStore } from '../stores/auth'
 import { monitorApi } from '../api/monitor'
 import type { MonitorAlert, MonitorMetric, MonitorRule } from '../types/monitor'
 import MonitorTrendChart from '../components/monitor/MonitorTrendChart.vue'
+import MonitorSummaryCarousel from '../components/monitor/MonitorSummaryCarousel.vue'
 import { monitorRange } from '../utils/monitorTime'
 
 const monitor=useMonitorStore(),auth=useAuthStore(),visibility=useDocumentVisibility(),active=ref('overview')
@@ -16,16 +17,7 @@ const ruleDialog=ref(false)
 const ruleForm=reactive({ruleCode:'',ruleName:'',metricCode:'jvm.heap.usage.percent',nodeKey:'lab-backend-local-01',dimensionType:'application',dimensionKey:'current',operator:'GTE',thresholdValue:85,severity:'WARNING',consecutiveTriggerCount:3,consecutiveRecoverCount:3,evaluationIntervalSeconds:60,enabled:false,version:0})
 const metrics=computed(()=>monitor.overview?.metrics??[])
 const metricMap=computed(()=>new Map(metrics.value.map(m=>[`${m.metricCode}:${m.dimensionKey}`,m])))
-const value=(code:string,key='current')=>metricMap.value.get(`${code}:${key}`)?.metricValue
 const display=(code:string,key='current')=>{const m=metricMap.value.get(`${code}:${key}`);return m?.metricValue==null?(m?.metricText??'-'):`${Number(m.metricValue).toFixed(m.unit==='%'?1:0)}${m.unit==='%'?'%':''}`}
-const cards=computed(()=>[
-  {label:'系统 CPU',value:display('system.cpu.usage.percent'),tone:'teal'},
-  {label:'JVM 堆使用率',value:display('jvm.heap.usage.percent'),tone:'blue'},
-  {label:'连接池容量',value:display('datasource.connections.capacity.usage.percent','primary'),tone:'amber'},
-  {label:'数据库探测',value:value('database.ping.success')===1?'UP':'DOWN',tone:value('database.ping.success')===1?'teal':'red'},
-  {label:'IoT 离线',value:display('business.iot.offline.count'),tone:'red'},
-  {label:'待处理维修',value:display('business.maintenance.pending.count'),tone:'amber'},
-])
 async function refresh(){await monitor.refreshOverview()}
 const {pause,resume}=useIntervalFn(refresh,15000,{immediate:false})
 watch(visibility,state=>{if(state==='visible'){refresh();resume()}else pause()},{immediate:true})
@@ -46,10 +38,9 @@ watch(active,value=>{if(value==='performance')loadPerformance();if(value==='tren
       <div><span class="eyebrow">LAB OPS / LIVE</span><h1>智慧实验室运维监控中心</h1><p>当前应用进程与所在节点 · 15 秒可见性轮询</p></div>
       <div class="collection-stamp"><span>NODE</span><strong>{{ monitor.overview?.nodeKey ?? '-' }}</strong><small>采集时间 {{ monitor.overview?.collectedAt ?? '-' }}</small></div>
     </header>
-    <el-alert v-if="monitor.overview?.partial" title="本次采集不完整" :description="monitor.overview.errors.join('；')" type="warning" show-icon :closable="false"/>
     <el-tabs v-model="active" class="monitor-tabs">
       <el-tab-pane label="运行总览" name="overview">
-        <div class="metric-grid"><article v-for="card in cards" :key="card.label" :class="['metric-card',card.tone]"><span>{{card.label}}</span><strong>{{card.value}}</strong></article></div>
+        <MonitorSummaryCarousel :monitor-overview="monitor.overview" :loading="monitor.loading"/>
         <div class="detail-grid">
           <section class="panel"><h3>JVM 与线程</h3><dl><div><dt>堆已用</dt><dd>{{display('jvm.heap.used.bytes')}}</dd></div><div><dt>活动线程</dt><dd>{{display('jvm.thread.live.count')}}</dd></div><div><dt>死锁线程</dt><dd>{{display('jvm.thread.deadlocked.count')}}</dd></div><div><dt>GC 累计</dt><dd>{{display('jvm.gc.collection.count')}}</dd></div></dl></section>
           <section class="panel"><h3>Hikari 连接池</h3><dl><div><dt>Active</dt><dd>{{display('datasource.connections.active','primary')}}</dd></div><div><dt>Idle</dt><dd>{{display('datasource.connections.idle','primary')}}</dd></div><div><dt>Total / Max</dt><dd>{{display('datasource.connections.total','primary')}} / {{display('datasource.connections.max','primary')}}</dd></div><div><dt>Awaiting</dt><dd>{{display('datasource.connections.awaiting','primary')}}</dd></div></dl></section>
@@ -71,7 +62,7 @@ watch(active,value=>{if(value==='performance')loadPerformance();if(value==='tren
 </template>
 
 <style scoped>
-.monitor-shell{display:grid;gap:18px}.monitor-hero{display:flex;justify-content:space-between;gap:24px;padding:28px;border-radius:22px;color:#eefbf7;background:radial-gradient(circle at 80% 0,#276f64 0,transparent 34%),linear-gradient(135deg,#102f2a,#17483f)}.eyebrow{font:700 12px/1 ui-monospace;letter-spacing:.18em;color:#80d7c3}.monitor-hero h1{margin:10px 0 8px;font-size:30px}.monitor-hero p{margin:0;color:#b8d8d1}.collection-stamp{display:grid;align-content:center;min-width:240px;padding:18px;border:1px solid #ffffff2d;border-radius:16px;background:#ffffff0d}.collection-stamp span,.collection-stamp small{color:#a9ccc4}.collection-stamp strong{margin:5px 0;font-size:20px}.monitor-tabs{padding:18px;border:1px solid #dce8e5;border-radius:20px;background:#f7fbfa}.metric-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}.metric-card{display:grid;gap:13px;padding:18px;border-radius:16px;background:#fff;border:1px solid #dce8e5}.metric-card span{color:#6e8781;font-size:13px}.metric-card strong{font-size:25px;color:#173d35}.metric-card.teal{border-top:3px solid #28a184}.metric-card.blue{border-top:3px solid #4d83bd}.metric-card.amber{border-top:3px solid #d49a37}.metric-card.red{border-top:3px solid #cc655e}.detail-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}.panel{padding:20px;border-radius:16px;background:#fff;border:1px solid #dce8e5}.panel h3{margin:0 0 14px;color:#173d35}.panel dl{margin:0}.panel dl div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed #e1e9e7}.panel dt{color:#718981}.panel dd{margin:0;font-weight:700;color:#244c44}@media(max-width:1100px){.metric-grid{grid-template-columns:repeat(3,1fr)}.detail-grid{grid-template-columns:1fr}}@media(max-width:640px){.monitor-hero{flex-direction:column}.metric-grid{grid-template-columns:repeat(2,1fr)}}
+.monitor-shell{display:grid;gap:18px}.monitor-hero{display:flex;justify-content:space-between;gap:24px;padding:28px;border-radius:22px;color:#eefbf7;background:radial-gradient(circle at 80% 0,#276f64 0,transparent 34%),linear-gradient(135deg,#102f2a,#17483f)}.eyebrow{font:700 12px/1 ui-monospace;letter-spacing:.18em;color:#80d7c3}.monitor-hero h1{margin:10px 0 8px;font-size:30px}.monitor-hero p{margin:0;color:#b8d8d1}.collection-stamp{display:grid;align-content:center;min-width:240px;padding:18px;border:1px solid #ffffff2d;border-radius:16px;background:#ffffff0d}.collection-stamp span,.collection-stamp small{color:#a9ccc4}.collection-stamp strong{margin:5px 0;font-size:20px}.monitor-tabs{padding:18px;border:1px solid #dce8e5;border-radius:20px;background:#f7fbfa}.detail-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}.panel{padding:20px;border-radius:16px;background:#fff;border:1px solid #dce8e5}.panel h3{margin:0 0 14px;color:#173d35}.panel dl{margin:0}.panel dl div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed #e1e9e7}.panel dt{color:#718981}.panel dd{margin:0;font-weight:700;color:#244c44}@media(max-width:1100px){.detail-grid{grid-template-columns:1fr}}@media(max-width:640px){.monitor-hero{flex-direction:column}}
 .performance-grid{grid-template-columns:repeat(2,1fr)}.scope-note{margin:-6px 0 12px;color:#78918c;font-size:12px}
 .rule-toolbar{display:flex;justify-content:flex-end;margin-bottom:12px}.rule-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
 </style>
