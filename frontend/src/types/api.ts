@@ -7,6 +7,35 @@ export interface ApiResponse<T> {
   traceId?: string
 }
 
+export interface AiChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface AiPageContext {
+  route: string
+  title: string
+  module?: string
+  recordSummary?: Record<string, unknown>
+}
+
+export interface AiChatRequest {
+  message: string
+  history?: AiChatMessage[]
+  pageContext?: AiPageContext
+}
+
+export interface AiChatResponse {
+  content: string
+  model: string
+  traceId?: string
+  usage?: {
+    promptTokens?: number
+    completionTokens?: number
+    totalTokens?: number
+  }
+}
+
 export interface PageResult<T> {
   records: T[]
   total: number

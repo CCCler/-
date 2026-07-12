@@ -81,6 +81,24 @@ describe('api client helpers', () => {
     expect(result.status).toBe('enabled')
   })
 
+  it('calls the ai chat endpoint with page context', async () => {
+    const { aiApi } = await import('./modules')
+    const { http } = await import('./client')
+    const payload = {
+      message: '解释当前设备状态',
+      history: [{ role: 'assistant' as const, content: '我先看当前页面。' }],
+      pageContext: { route: '/equipment', title: '设备管理', module: 'equipment' },
+    }
+    vi.mocked(http.post).mockResolvedValue({
+      data: makeApiResponse({ content: '设备状态正常。', model: 'deepseek-v4-flash' }),
+    })
+
+    const result = await aiApi.chat(payload)
+
+    expect(http.post).toHaveBeenCalledWith('/ai/chat', payload)
+    expect(result.content).toBe('设备状态正常。')
+  })
+
   it('maps member A system module requests to real backend endpoints', async () => {
     const { systemApi } = await import('./modules')
     const { http } = await import('./client')

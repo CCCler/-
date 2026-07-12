@@ -2,6 +2,7 @@
 import * as Icons from '@element-plus/icons-vue'
 import { computed, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import AiAssistantPanel from '../components/AiAssistantPanel.vue'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import type { MenuItem } from '../types/api'
@@ -17,6 +18,16 @@ const iconMap = Icons as Record<string, unknown>
 
 const title = computed(() => route.meta.title ?? '工作台')
 const isSidebarExpanded = computed(() => !app.sidebarCollapsed || sidebarHovering.value)
+
+const aiPageContext = computed(() => ({
+  route: route.fullPath,
+  title: String(route.meta.title ?? '工作台'),
+  module: typeof route.meta.module === 'string' ? route.meta.module : undefined,
+  recordSummary: {
+    userType: auth.user?.userType,
+    permissions: auth.permissions.slice(0, 20),
+  },
+}))
 
 const menuCatalog: MenuItem[] = [
   { path: '/dashboard', title: '工作台', icon: 'DataBoard', permission: 'dashboard:view' },
@@ -201,6 +212,7 @@ function closeMobileDrawer() {
       <section class="lab-content">
         <RouterView :key="route.fullPath" />
       </section>
+      <AiAssistantPanel :page-context="aiPageContext" />
     </main>
   </div>
 </template>
