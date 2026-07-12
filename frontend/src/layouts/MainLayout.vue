@@ -37,10 +37,12 @@ const menuCatalog: MenuItem[] = [
   { path: '/materials', title: '耗材药剂', icon: 'Box', permission: 'material:view' },
   { path: '/iot', title: '环境监测', icon: 'Monitor', permission: 'iot:view' },
   { path: '/efficiency', title: '效能管理', icon: 'TrendCharts', permission: 'efficiency:view' },
+  { path: '/monitor', title: '运维监控中心', icon: 'Odometer', permission: 'system:monitor:view' },
   { path: '/teaching', title: '教学管理', icon: 'Reading', permission: 'teaching:view' },
   { path: '/extensions', title: '扩展模块', icon: 'Connection' },
   { path: '/extensions/panorama', title: '3D 全景展示', icon: 'View' },
   { path: '/system', title: '系统管理', icon: 'Setting', permission: 'system:view' },
+  { path: '/audit', title: '操作审计', icon: 'DocumentChecked', permission: 'system:audit:view' },
 ]
 
 const availableMenus = computed(() => {
@@ -51,9 +53,9 @@ const availableMenus = computed(() => {
 const navGroups = computed(() => {
   const groups = [
     { name: '核心业务', paths: ['/dashboard', '/equipment', '/rooms', '/safety', '/materials'] },
-    { name: '运行监控', paths: ['/iot', '/efficiency'] },
+    { name: '运行监控', paths: ['/iot', '/efficiency', '/monitor'] },
     { name: '教学科研', paths: ['/teaching', '/extensions', '/extensions/panorama'] },
-    { name: '系统管理', paths: ['/system'] },
+    { name: '系统管理', paths: ['/system', '/audit'] },
   ]
 
   return groups

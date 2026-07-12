@@ -155,7 +155,8 @@ public class SystemService {
             "backupNo", "BK-" + id,
             "backupType", backupType,
             "target", filePath,
-            "backupStatus", "成功"
+            "backupStatus", "已登记",
+            "executionPerformed", false
         );
     }
 

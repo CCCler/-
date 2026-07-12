@@ -23,11 +23,12 @@ describe('DeploymentSupportWorkspace', () => {
     apiMocks.createSystemBackup.mockResolvedValue({ id: 2, backupNo: 'BK-002', backupStatus: '成功' })
   })
 
-  function mountWorkspace(userType: UserType) {
+  function mountWorkspace(userType: UserType, permissions = ['system:monitor:view', 'system:monitor:log:view', 'system:monitor:backup:record']) {
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore(pinia)
     auth.user = { id: 1, username: 'tester', realName: '测试用户', userType, dept: '实验中心', status: 'enabled' }
+    auth.permissions = permissions
     return mount(DeploymentSupportWorkspace, { global: { plugins: [pinia, ElementPlus] } })
   }
 
@@ -42,29 +43,33 @@ describe('DeploymentSupportWorkspace', () => {
     expect(wrapper.text()).toContain('Application started')
   })
 
-  it('hides backup creation from non-admin users', async () => {
-    const wrapper = mountWorkspace('teacher')
+  it('only requests and renders sections allowed by concrete permissions', async () => {
+    const wrapper = mountWorkspace('teacher', ['system:monitor:log:view'])
     await flushPromises()
-    expect(wrapper.text()).not.toContain('创建备份')
+    expect(apiMocks.systemLogs).toHaveBeenCalledOnce()
+    expect(apiMocks.systemHealth).not.toHaveBeenCalled()
+    expect(apiMocks.systemNodes).not.toHaveBeenCalled()
+    expect(apiMocks.systemBackups).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('登记备份记录')
   })
 
   it('does not submit an incomplete backup form', async () => {
     const wrapper = mountWorkspace('admin')
     await flushPromises()
-    await wrapper.findAll('button').find((button) => button.text().includes('创建备份'))!.trigger('click')
-    await wrapper.findAll('button').find((button) => button.text().includes('确认创建'))!.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text().includes('登记备份记录'))!.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text().includes('确认登记'))!.trigger('click')
     expect(apiMocks.createSystemBackup).not.toHaveBeenCalled()
   })
 
-  it('validates and submits backup creation for admins', async () => {
+  it('validates and submits backup registration for authorized users', async () => {
     const wrapper = mountWorkspace('admin')
     await flushPromises()
-    await wrapper.findAll('button').find((button) => button.text().includes('创建备份'))!.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text().includes('登记备份记录'))!.trigger('click')
     await wrapper.find('input[placeholder="例如 /backup/lab_management.sql"]').setValue('/backup/lab_management.sql')
-    await wrapper.findAll('button').find((button) => button.text().includes('确认创建'))!.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text().includes('确认登记'))!.trigger('click')
     await flushPromises()
     expect(apiMocks.createSystemBackup).toHaveBeenCalledWith({ backupType: 'mysql', filePath: '/backup/lab_management.sql' })
     expect(apiMocks.systemBackups).toHaveBeenCalledTimes(2)
-    expect(apiMocks.systemNodes).toHaveBeenCalledTimes(2)
+    expect(apiMocks.systemNodes).toHaveBeenCalledTimes(1)
   })
 })

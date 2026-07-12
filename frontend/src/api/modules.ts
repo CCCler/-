@@ -78,13 +78,16 @@ function normalizeUser(user: Partial<CurrentUser>): CurrentUser {
     userType: user.userType ?? 'admin',
     dept: user.dept ?? '',
     status: user.status ?? 'enabled',
+    roles: user.roles ?? [],
   }
 }
 
 function normalizeLoginResult(result: LoginResult): LoginResult {
+  const roles = result.roles ?? result.user?.roles ?? []
   return {
     ...result,
-    user: normalizeUser(result.user),
+    roles,
+    user: normalizeUser({ ...result.user, roles }),
     permissions: result.permissions ?? [],
     menus: result.menus ?? [],
   }

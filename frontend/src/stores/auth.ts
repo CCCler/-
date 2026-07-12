@@ -9,15 +9,13 @@ export const useAuthStore = defineStore('auth', {
     token: localStorage.getItem(TOKEN_KEY) ?? '',
     user: null as CurrentUser | null,
     permissions: [] as string[],
+    roles: [] as string[],
     menus: [] as MenuItem[],
   }),
   getters: {
     isAuthenticated: (state) => Boolean(state.token),
     can: (state) => (permission: string) => state.permissions.includes(permission),
-    hasRole: (state) => (...userTypes: string[]) => {
-      const t = state.user?.userType
-      return t ? userTypes.includes(t) : false
-    },
+    hasRole: (state) => (...roles: string[]) => roles.some((role) => state.roles.includes(role.startsWith('ROLE_') ? role : `ROLE_${role.toUpperCase()}`)),
   },
   actions: {
     async login(request: LoginRequest) {
@@ -25,6 +23,7 @@ export const useAuthStore = defineStore('auth', {
       this.token = result.token
       this.user = result.user
       this.permissions = result.permissions
+      this.roles = result.roles ?? result.user.roles ?? []
       this.menus = result.menus
       localStorage.setItem(TOKEN_KEY, result.token)
     },
@@ -35,6 +34,7 @@ export const useAuthStore = defineStore('auth', {
         const result = await authApi.me()
         this.user = result.user
         this.permissions = result.permissions
+        this.roles = result.roles ?? result.user.roles ?? []
         this.menus = result.menus
       } catch {
         this.logout()
@@ -44,6 +44,7 @@ export const useAuthStore = defineStore('auth', {
       this.token = ''
       this.user = null
       this.permissions = []
+      this.roles = []
       this.menus = []
       localStorage.removeItem(TOKEN_KEY)
     },

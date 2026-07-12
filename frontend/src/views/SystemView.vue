@@ -1,146 +1,65 @@
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
-import { onMounted, reactive, ref } from 'vue'
-import { systemApi } from '../api/modules'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { systemRbacApi } from '../api/system-rbac'
+import { useAuthStore } from '../stores/auth'
+import type { PermissionNode, RbacRole, RbacUser } from '../types/system-rbac'
 
-const users = ref<Record<string, unknown>[]>([])
-const roles = ref<Record<string, unknown>[]>([])
-const permissions = ref<Record<string, unknown>[]>([])
-const apiLogs = ref<Record<string, unknown>[]>([])
-const health = ref<Record<string, unknown>>({})
-const createVisible = ref(false)
-const actionLoading = ref(false)
+const auth=useAuthStore(); const active=ref('users'); const loading=ref(false)
+const users=ref<RbacUser[]>([]), roles=ref<RbacRole[]>([]), totalUsers=ref(0), totalRoles=ref(0)
+const userQuery=reactive({page:1,size:10,keyword:'',status:''}), roleQuery=reactive({page:1,size:10,keyword:'',status:''})
+const userDialog=ref(false), roleDialog=ref(false), roleAssignDialog=ref(false), permissionDrawer=ref(false)
+const editingUser=ref<RbacUser|null>(null), editingRole=ref<RbacRole|null>(null), selectedUser=ref<RbacUser|null>(null), selectedRole=ref<RbacRole|null>(null)
+const selectedRoleIds=ref<number[]>([]), checkedPermissionIds=ref<number[]>([]), permissionTree=ref<PermissionNode[]>([])
+const permissionTreeRef=ref<{getCheckedKeys:()=>Array<string|number>}|null>(null)
+const userForm=reactive({username:'',realName:'',phone:'',email:'',dept:'',userType:'teacher',password:'',roleIds:[] as number[]})
+const roleForm=reactive({roleCode:'ROLE_',roleName:'',description:'',sortOrder:0,status:'enabled'})
+const enabledRoles=computed(()=>roles.value.filter(r=>r.status==='enabled'))
 
-const userForm = reactive({
-  username: '',
-  realName: '',
-  dept: '',
-  phone: '',
-  email: '',
-  userType: 'teacher',
-})
-
-async function loadSystemData() {
-  const [nextUsers, nextRoles, nextPermissions, nextApiLogs, nextHealth] = await Promise.all([
-    systemApi.users(),
-    systemApi.roles(),
-    systemApi.permissions(),
-    systemApi.apiLogs(),
-    systemApi.health(),
-  ])
-  users.value = nextUsers
-  roles.value = nextRoles
-  permissions.value = nextPermissions
-  apiLogs.value = nextApiLogs
-  health.value = nextHealth
-}
-
-function openCreateUser() {
-  userForm.username = ''
-  userForm.realName = ''
-  userForm.dept = ''
-  userForm.phone = ''
-  userForm.email = ''
-  userForm.userType = 'teacher'
-  createVisible.value = true
-}
-
-async function submitCreateUser() {
-  actionLoading.value = true
-  try {
-    await systemApi.createUser({ ...userForm })
-    ElMessage.success('用户已新增，默认密码为 123456')
-    createVisible.value = false
-    users.value = await systemApi.users()
-  } finally {
-    actionLoading.value = false
-  }
-}
-
-onMounted(loadSystemData)
+async function loadUsers(){const p=await systemRbacApi.users(userQuery);users.value=p.records;totalUsers.value=p.total}
+async function loadRoles(){const p=await systemRbacApi.roles({...roleQuery,size:100});roles.value=p.records;totalRoles.value=p.total}
+async function loadAll(){loading.value=true;try{await Promise.all([loadUsers(),loadRoles()])}finally{loading.value=false}}
+function openUser(row?:RbacUser){editingUser.value=row??null;Object.assign(userForm,row?{...row,password:'',roleIds:[]}:{username:'',realName:'',phone:'',email:'',dept:'',userType:'teacher',password:'',roleIds:[]});userDialog.value=true}
+async function saveUser(){const payload={...userForm};if(!payload.password)delete (payload as Partial<typeof payload>).password;if(editingUser.value)await systemRbacApi.updateUser(editingUser.value.id,payload);else await systemRbacApi.createUser(payload);ElMessage.success('用户信息已保存');userDialog.value=false;await loadUsers()}
+async function toggleUser(row:RbacUser){await systemRbacApi.updateUserStatus(row.id,row.status==='enabled'?'disabled':'enabled');ElMessage.success('用户状态已更新');await loadUsers()}
+async function removeUser(row:RbacUser){await ElMessageBox.confirm(`确定删除用户 ${row.username}？`,'删除确认',{type:'warning'});await systemRbacApi.deleteUser(row.id);ElMessage.success('用户已删除');await loadUsers()}
+async function openRoleAssign(row:RbacUser){selectedUser.value=row;selectedRoleIds.value=(await systemRbacApi.userRoles(row.id)).map(r=>r.id);roleAssignDialog.value=true}
+async function saveRoleAssign(){if(!selectedUser.value)return;await systemRbacApi.assignUserRoles(selectedUser.value.id,selectedRoleIds.value);ElMessage.success('用户角色已更新');roleAssignDialog.value=false;await loadUsers()}
+function openRole(row?:RbacRole){editingRole.value=row??null;Object.assign(roleForm,row?row:{roleCode:'ROLE_',roleName:'',description:'',sortOrder:0,status:'enabled'});roleDialog.value=true}
+async function saveRole(){if(editingRole.value)await systemRbacApi.updateRole(editingRole.value.id,{...roleForm});else await systemRbacApi.createRole({...roleForm});ElMessage.success('角色信息已保存');roleDialog.value=false;await loadRoles()}
+async function toggleRole(row:RbacRole){await systemRbacApi.updateRoleStatus(row.id,row.status==='enabled'?'disabled':'enabled');ElMessage.success('角色状态已更新');await loadRoles()}
+async function removeRole(row:RbacRole){await ElMessageBox.confirm(`确定删除角色 ${row.roleName}？`,'删除确认',{type:'warning'});await systemRbacApi.deleteRole(row.id);ElMessage.success('角色已删除');await loadRoles()}
+function collectChecked(nodes:PermissionNode[],out:number[]=[]){for(const n of nodes){if(n.checked)out.push(n.id);collectChecked(n.children,out)}return out}
+async function openPermissions(row:RbacRole){selectedRole.value=row;permissionTree.value=await systemRbacApi.rolePermissionTree(row.id);checkedPermissionIds.value=collectChecked(permissionTree.value);permissionDrawer.value=true}
+async function savePermissions(){if(!selectedRole.value)return;const ids=(permissionTreeRef.value?.getCheckedKeys()??checkedPermissionIds.value).map(Number);await systemRbacApi.assignRolePermissions(selectedRole.value.id,ids);ElMessage.success('角色权限已生效');permissionDrawer.value=false;await loadRoles()}
+onMounted(loadAll)
 </script>
 
 <template>
-  <div>
-    <div class="lab-page-header">
-      <div>
-        <h1>系统管理</h1>
-        <p>用户、角色、权限、接口日志和系统健康信息。</p>
-      </div>
-      <el-button class="system-create-user" type="primary" @click="openCreateUser">新增用户</el-button>
-    </div>
-
-    <el-tabs>
-      <el-tab-pane label="用户管理">
-        <el-table :data="users">
-          <el-table-column prop="username" label="用户名" />
-          <el-table-column prop="realName" label="姓名" />
-          <el-table-column prop="dept" label="部门" />
-          <el-table-column prop="status" label="状态" />
-        </el-table>
+  <section class="rbac-shell" v-loading="loading">
+    <header class="rbac-hero">
+      <div><span class="eyebrow">SYSTEM GOVERNANCE</span><h1>RBAC 管理中心</h1><p>围绕用户、角色与权限建立可审计的访问控制边界。</p></div>
+      <div class="hero-stat"><strong>{{ totalUsers }}</strong><span>受管用户</span></div><div class="hero-stat mint"><strong>{{ totalRoles }}</strong><span>有效角色</span></div>
+    </header>
+    <el-tabs v-model="active" class="rbac-tabs">
+      <el-tab-pane label="用户管理" name="users">
+        <div class="toolbar"><el-input v-model="userQuery.keyword" clearable placeholder="搜索账号、姓名或部门" @keyup.enter="loadUsers"/><el-select v-model="userQuery.status" clearable placeholder="全部状态"><el-option label="启用" value="enabled"/><el-option label="停用" value="disabled"/></el-select><el-button @click="loadUsers">查询</el-button><el-button v-if="auth.can('system:user:create')" type="primary" @click="openUser()">新增用户</el-button></div>
+        <el-table :data="users" class="rbac-table"><el-table-column prop="username" label="登录账号"/><el-table-column prop="realName" label="姓名"/><el-table-column prop="dept" label="组织部门"/><el-table-column prop="roleNames" label="角色" min-width="180"><template #default="{row}"><el-tag v-for="r in String(row.roleNames||'未分配').split(',')" :key="r" effect="plain">{{r}}</el-tag></template></el-table-column><el-table-column label="状态" width="90"><template #default="{row}"><span :class="['state-dot',row.status]">{{row.status==='enabled'?'启用':'停用'}}</span></template></el-table-column><el-table-column label="操作" width="270" fixed="right"><template #default="{row}"><el-button v-if="auth.can('system:user:update')" link type="primary" @click="openUser(row)">编辑</el-button><el-button v-if="auth.can('system:user:assign-role')" link type="success" @click="openRoleAssign(row)">分配角色</el-button><el-button v-if="auth.can('system:user:disable')" link type="warning" @click="toggleUser(row)">{{row.status==='enabled'?'停用':'启用'}}</el-button><el-button v-if="auth.can('system:user:delete')" link type="danger" @click="removeUser(row)">删除</el-button></template></el-table-column></el-table>
+        <el-pagination v-model:current-page="userQuery.page" v-model:page-size="userQuery.size" :total="totalUsers" layout="total, prev, pager, next" @current-change="loadUsers"/>
       </el-tab-pane>
-      <el-tab-pane label="角色权限">
-        <div class="lab-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
-          <el-table :data="roles">
-            <el-table-column prop="roleCode" label="角色编码" />
-            <el-table-column prop="roleName" label="角色名称" />
-          </el-table>
-          <el-table :data="permissions">
-            <el-table-column prop="permissionCode" label="权限编码" />
-            <el-table-column prop="permissionName" label="权限名称" />
-          </el-table>
-        </div>
-      </el-tab-pane>
-      <el-tab-pane label="接口日志">
-        <el-table :data="apiLogs">
-          <el-table-column prop="method" label="方法" />
-          <el-table-column prop="path" label="路径" />
-          <el-table-column prop="status" label="状态码" />
-          <el-table-column prop="operator" label="操作人" />
-          <el-table-column prop="createdAt" label="时间" />
-        </el-table>
-      </el-tab-pane>
-      <el-tab-pane label="系统健康">
-        <el-descriptions :column="1" border>
-          <el-descriptions-item v-for="(value, key) in health" :key="key" :label="String(key)">
-            {{ value }}
-          </el-descriptions-item>
-        </el-descriptions>
+      <el-tab-pane label="角色管理" name="roles">
+        <div class="toolbar"><el-input v-model="roleQuery.keyword" clearable placeholder="搜索角色编码或名称" @keyup.enter="loadRoles"/><el-select v-model="roleQuery.status" clearable placeholder="全部状态"><el-option label="启用" value="enabled"/><el-option label="停用" value="disabled"/></el-select><el-button @click="loadRoles">查询</el-button><el-button v-if="auth.can('system:role:create')" type="primary" @click="openRole()">新增角色</el-button></div>
+        <el-table :data="roles" class="rbac-table"><el-table-column prop="roleCode" label="角色编码" min-width="180"/><el-table-column prop="roleName" label="角色名称"/><el-table-column prop="userCount" label="成员" width="80"/><el-table-column prop="permissionCount" label="权限" width="80"/><el-table-column label="属性" width="110"><template #default="{row}"><el-tag v-if="row.isSystem" type="info">系统内置</el-tag><span v-else>自定义</span></template></el-table-column><el-table-column label="操作" width="260" fixed="right"><template #default="{row}"><el-button v-if="auth.can('system:role:update')" link type="primary" @click="openRole(row)">编辑</el-button><el-button v-if="auth.can('system:role:assign-permission')" link type="success" @click="openPermissions(row)">权限配置</el-button><el-button v-if="auth.can('system:role:disable')" link type="warning" @click="toggleRole(row)">{{row.status==='enabled'?'停用':'启用'}}</el-button><el-button v-if="auth.can('system:role:delete')&&!row.isSystem" link type="danger" @click="removeRole(row)">删除</el-button></template></el-table-column></el-table>
       </el-tab-pane>
     </el-tabs>
-
-    <el-dialog v-model="createVisible" class="system-user-dialog" title="新增用户" width="520px">
-      <el-form label-width="90px">
-        <el-form-item label="用户名">
-          <el-input v-model="userForm.username" placeholder="teacher_new" />
-        </el-form-item>
-        <el-form-item label="姓名">
-          <el-input v-model="userForm.realName" placeholder="新教师" />
-        </el-form-item>
-        <el-form-item label="部门">
-          <el-input v-model="userForm.dept" placeholder="实验中心" />
-        </el-form-item>
-        <el-form-item label="手机号">
-          <el-input v-model="userForm.phone" placeholder="可选" />
-        </el-form-item>
-        <el-form-item label="邮箱">
-          <el-input v-model="userForm.email" placeholder="可选" />
-        </el-form-item>
-        <el-form-item label="用户类型">
-          <el-select v-model="userForm.userType" style="width: 100%">
-            <el-option label="教师" value="teacher" />
-            <el-option label="学生" value="student" />
-            <el-option label="管理员" value="admin" />
-            <el-option label="实验室管理员" value="manager" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button class="system-user-submit" type="primary" :loading="actionLoading" @click="submitCreateUser">
-          提交
-        </el-button>
-      </template>
-    </el-dialog>
-  </div>
+    <el-dialog v-model="userDialog" :title="editingUser?'编辑用户':'新增用户'" width="620px"><el-form label-position="top"><div class="form-grid"><el-form-item label="登录账号"><el-input v-model="userForm.username" :disabled="!!editingUser"/></el-form-item><el-form-item label="姓名"><el-input v-model="userForm.realName"/></el-form-item><el-form-item label="部门"><el-input v-model="userForm.dept"/></el-form-item><el-form-item label="用户资料类型"><el-select v-model="userForm.userType"><el-option v-for="t in ['teacher','student','manager','admin']" :key="t" :label="t" :value="t"/></el-select></el-form-item><el-form-item label="手机号"><el-input v-model="userForm.phone"/></el-form-item><el-form-item label="邮箱"><el-input v-model="userForm.email"/></el-form-item><el-form-item v-if="!editingUser" label="初始密码"><el-input v-model="userForm.password" type="password" show-password placeholder="留空使用默认密码"/></el-form-item></div></el-form><template #footer><el-button @click="userDialog=false">取消</el-button><el-button type="primary" @click="saveUser">保存</el-button></template></el-dialog>
+    <el-dialog v-model="roleAssignDialog" title="分配用户角色" width="500px"><el-checkbox-group v-model="selectedRoleIds" class="role-checks"><el-checkbox v-for="role in enabledRoles" :key="role.id" :value="role.id">{{role.roleName}}<small>{{role.roleCode}}</small></el-checkbox></el-checkbox-group><template #footer><el-button @click="roleAssignDialog=false">取消</el-button><el-button type="primary" @click="saveRoleAssign">保存授权</el-button></template></el-dialog>
+    <el-dialog v-model="roleDialog" :title="editingRole?'编辑角色':'新增角色'" width="560px"><el-form label-position="top"><el-form-item label="角色编码"><el-input v-model="roleForm.roleCode" :disabled="!!editingRole"/></el-form-item><el-form-item label="角色名称"><el-input v-model="roleForm.roleName"/></el-form-item><el-form-item label="职责说明"><el-input v-model="roleForm.description" type="textarea"/></el-form-item><el-form-item label="排序"><el-input-number v-model="roleForm.sortOrder" :min="0"/></el-form-item></el-form><template #footer><el-button @click="roleDialog=false">取消</el-button><el-button type="primary" @click="saveRole">保存</el-button></template></el-dialog>
+    <el-drawer v-model="permissionDrawer" size="520px"><template #header><div><span class="eyebrow">PERMISSION MATRIX</span><h2>{{selectedRole?.roleName}}</h2></div></template><p class="drawer-tip">勾选角色可访问的业务能力；半选节点表示仅拥有部分子权限。</p><el-tree ref="permissionTreeRef" :data="permissionTree" node-key="id" show-checkbox default-expand-all :default-checked-keys="checkedPermissionIds" :props="{label:'permissionName',children:'children'}"><template #default="{data}"><div class="permission-node"><span>{{data.permissionName}}</span><code>{{data.permissionCode}}</code></div></template></el-tree><template #footer><el-button @click="permissionDrawer=false">取消</el-button><el-button type="primary" @click="savePermissions">保存并立即生效</el-button></template></el-drawer>
+  </section>
 </template>
+
+<style scoped>
+.rbac-shell{--ink:#163047;--line:#dbe7ec;display:grid;gap:18px;color:var(--ink)}.rbac-hero{display:flex;align-items:center;gap:18px;padding:26px 30px;border:1px solid #dce9ed;border-radius:22px;background:linear-gradient(120deg,#f8fcfb 0%,#eef8f7 55%,#eef5fb 100%);box-shadow:0 18px 45px rgba(28,76,92,.08)}.rbac-hero>div:first-child{margin-right:auto}.eyebrow{font-size:11px;letter-spacing:.18em;color:#408a83;font-weight:700}.rbac-hero h1{margin:5px 0 4px;font-size:30px;letter-spacing:-.04em}.rbac-hero p{margin:0;color:#68818f}.hero-stat{min-width:112px;padding:14px 18px;border-left:3px solid #4f83b4;background:#fff9;border-radius:12px}.hero-stat.mint{border-color:#44a18f}.hero-stat strong{display:block;font-size:24px}.hero-stat span{font-size:12px;color:#708591}.rbac-tabs{padding:8px 22px 22px;border:1px solid var(--line);border-radius:20px;background:#fff}.toolbar{display:flex;gap:10px;margin:12px 0 16px}.toolbar .el-input{max-width:300px}.toolbar .el-select{width:150px}.rbac-table{border-radius:14px;border:1px solid #e5edef}.el-tag+.el-tag{margin-left:5px}.state-dot{display:inline-flex;align-items:center;gap:7px}.state-dot:before{content:'';width:7px;height:7px;border-radius:50%;background:#a8b5bb}.state-dot.enabled:before{background:#34a47d;box-shadow:0 0 0 4px #e4f5ef}.el-pagination{justify-content:flex-end;margin-top:18px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.role-checks{display:grid;gap:9px}.role-checks small{display:block;margin-left:24px;color:#8a9da7}.drawer-tip{padding:12px 14px;border-radius:10px;background:#f2f8f7;color:#668078}.permission-node{display:flex;justify-content:space-between;width:100%;padding-right:14px}.permission-node code{font-size:11px;color:#78909c}@media(max-width:800px){.rbac-hero{flex-wrap:wrap}.toolbar{flex-wrap:wrap}.form-grid{grid-template-columns:1fr}.hero-stat{flex:1}}
+.rbac-shell{min-width:0;width:100%}.rbac-tabs{min-width:0;overflow:hidden}.rbac-table{width:100%;max-width:100%}
+</style>

@@ -38,9 +38,11 @@ export const routes: RouteRecordRaw[] = [
       { path: 'teaching', component: lazyView('../views/TeachingView.vue'), meta: { title: '教学管理', permission: 'teaching:view' } },
       { path: 'materials', component: lazyView('../views/BusinessListView.vue'), meta: { title: '耗材药剂', module: 'materials', permission: 'material:view' } },
       { path: 'efficiency', component: lazyView('../views/EfficiencyView.vue'), meta: { title: '效能管理', permission: 'efficiency:view' } },
+      { path: 'monitor', component: lazyView('../views/MonitorCenterView.vue'), meta: { title: '运维监控中心', permission: 'system:monitor:view' } },
       { path: 'extensions', component: lazyView('../views/ExtensionsView.vue'), meta: { title: '扩展模块' } },
       { path: 'extensions/panorama', component: lazyView('../views/PanoramaExplorer.vue'), meta: { title: '3D 全景展示' } },
       { path: 'system', component: lazyView('../views/SystemView.vue'), meta: { title: '系统管理', permission: 'system:view' } },
+      { path: 'audit', component: lazyView('../views/AuditCenterView.vue'), meta: { title: '操作审计中心', permission: 'system:audit:view' } },
     ],
   },
 ]

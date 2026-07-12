@@ -16,7 +16,11 @@ const backupVisible = ref(false)
 const loading = reactive({ health: false, nodes: false, logs: false, backups: false, create: false })
 const backupForm = reactive({ backupType: 'mysql', filePath: '' })
 
-const canCreateBackup = computed(() => auth.user?.userType === 'admin')
+const canViewHealth = computed(() => auth.can('system:monitor:view'))
+const canViewNodes = computed(() => auth.can('system:monitor:view'))
+const canViewLogs = computed(() => auth.can('system:monitor:log:view'))
+const canViewBackups = computed(() => auth.can('system:monitor:backup:record'))
+const canCreateBackup = computed(() => auth.can('system:monitor:backup:record'))
 
 function statusType(status: string) {
   if (status === 'UP' || status === '成功' || status === 'INFO') return 'success'
@@ -102,8 +106,8 @@ async function submitBackup() {
   try {
     await extensionApi.createSystemBackup({ backupType: backupForm.backupType, filePath: backupForm.filePath.trim() })
     backupVisible.value = false
-    ElMessage.success('备份记录已创建')
-    await Promise.all([refreshBackups(false), refreshNodes(false)])
+    ElMessage.success('备份记录已登记，系统未执行真实备份')
+    await refreshBackups(false)
   } catch (error: any) {
     ElMessage.error(error?.message ?? '创建备份失败')
   } finally {
@@ -112,7 +116,12 @@ async function submitBackup() {
 }
 
 onMounted(async () => {
-  await Promise.all([refreshHealth(false), refreshNodes(false), refreshLogs(false), refreshBackups(false)])
+  const requests: Promise<void>[] = []
+  if (canViewHealth.value) requests.push(refreshHealth(false))
+  if (canViewNodes.value) requests.push(refreshNodes(false))
+  if (canViewLogs.value) requests.push(refreshLogs(false))
+  if (canViewBackups.value) requests.push(refreshBackups(false))
+  await Promise.allSettled(requests)
 })
 </script>
 
@@ -124,12 +133,12 @@ onMounted(async () => {
         <p>查看运行状态、节点与审计记录，并维护备份登记。</p>
       </div>
       <div class="deployment-actions">
-        <el-button :icon="Refresh" :loading="loading.health" @click="refreshHealth">刷新健康状态</el-button>
-        <el-button v-if="canCreateBackup" type="primary" :icon="Plus" @click="openBackupDialog">创建备份</el-button>
+        <el-button v-if="canViewHealth" :icon="Refresh" :loading="loading.health" @click="refreshHealth">刷新健康状态</el-button>
+        <el-button v-if="canCreateBackup" type="primary" :icon="Plus" @click="openBackupDialog">登记备份记录</el-button>
       </div>
     </div>
 
-    <div class="health-summary">
+    <div v-if="canViewHealth" class="health-summary">
       <div class="health-item">
         <span>系统状态</span>
         <el-tag :type="statusType(String(health?.status))">{{ healthLabel(health?.status) }}</el-tag>
@@ -153,7 +162,7 @@ onMounted(async () => {
     </div>
 
     <div class="deployment-grid">
-      <el-card shadow="never" class="deployment-panel">
+      <el-card v-if="canViewNodes" shadow="never" class="deployment-panel">
         <template #header>
           <div class="deployment-panel-header"><span><el-icon><Monitor /></el-icon>服务器节点</span><el-button link :icon="Refresh" :loading="loading.nodes" @click="refreshNodes">刷新</el-button></div>
         </template>
@@ -166,7 +175,7 @@ onMounted(async () => {
         </el-table>
       </el-card>
 
-      <el-card shadow="never" class="deployment-panel">
+      <el-card v-if="canViewLogs" shadow="never" class="deployment-panel">
         <template #header>
           <div class="deployment-panel-header"><span><el-icon><Document /></el-icon>运行日志</span><el-button link :icon="Refresh" :loading="loading.logs" @click="refreshLogs">刷新</el-button></div>
         </template>
@@ -178,7 +187,7 @@ onMounted(async () => {
         </el-table>
       </el-card>
 
-      <el-card shadow="never" class="deployment-panel deployment-backups">
+      <el-card v-if="canViewBackups" shadow="never" class="deployment-panel deployment-backups">
         <template #header>
           <div class="deployment-panel-header"><span><el-icon><FolderOpened /></el-icon>备份记录</span><el-button link :icon="Refresh" :loading="loading.backups" @click="refreshBackups">刷新</el-button></div>
         </template>
@@ -192,12 +201,13 @@ onMounted(async () => {
       </el-card>
     </div>
 
-    <el-dialog v-model="backupVisible" title="创建备份" width="480px">
+    <el-dialog v-model="backupVisible" title="登记备份记录" width="480px">
       <el-form label-position="top">
         <el-form-item label="备份类型" required><el-select v-model="backupForm.backupType" class="full-width"><el-option label="MySQL 数据库" value="mysql" /><el-option label="应用文件" value="application" /><el-option label="完整快照" value="full" /></el-select></el-form-item>
         <el-form-item label="目标路径" required><el-input v-model="backupForm.filePath" placeholder="例如 /backup/lab_management.sql" /></el-form-item>
       </el-form>
-      <template #footer><el-button @click="backupVisible = false">取消</el-button><el-button type="primary" :loading="loading.create" @click="submitBackup">确认创建</el-button></template>
+      <el-alert title="仅登记备份信息，系统不会执行或验证真实备份。" type="warning" :closable="false" />
+      <template #footer><el-button @click="backupVisible = false">取消</el-button><el-button type="primary" :loading="loading.create" @click="submitBackup">确认登记</el-button></template>
     </el-dialog>
   </section>
 </template>

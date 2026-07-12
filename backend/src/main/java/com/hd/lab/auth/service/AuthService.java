@@ -5,6 +5,7 @@ import com.hd.lab.auth.dto.LoginResponse;
 import com.hd.lab.auth.dto.RegisterRequest;
 import com.hd.lab.auth.dto.RegisterResponse;
 import com.hd.lab.auth.dto.UserProfileResponse;
+import com.hd.lab.audit.service.LoginAuditService;
 import com.hd.lab.common.BusinessException;
 import com.hd.lab.common.ErrorCode;
 import com.hd.lab.security.JwtService;
@@ -20,6 +21,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.time.LocalDateTime;
 
@@ -33,13 +36,15 @@ public class AuthService {
     private final JwtService jwtService;
     private final SysUserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private final LoginAuditService loginAuditService;
 
     public AuthService(AuthenticationManager authenticationManager, JwtService jwtService, SysUserMapper userMapper,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder, LoginAuditService loginAuditService) {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
+        this.loginAuditService = loginAuditService;
     }
 
     @Transactional
@@ -49,8 +54,10 @@ public class AuthService {
             authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword()));
         } catch (DisabledException ex) {
+            loginAuditService.recordFailure(request.getUsername(), "account disabled", currentRequest());
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED, "账号不可用");
         } catch (BadCredentialsException ex) {
+            loginAuditService.recordFailure(request.getUsername(), "bad credentials", currentRequest());
             throw new BusinessException(ErrorCode.LOGIN_FAILED, "账号或密码错误");
         }
         LoginUser loginUser = (LoginUser) authentication.getPrincipal();
@@ -64,6 +71,7 @@ public class AuthService {
         userMapper.updateById(update);
 
         String token = jwtService.generateToken(loginUser);
+        loginAuditService.recordSuccess(loginUser, currentRequest());
         return new LoginResponse(
             token,
             "Bearer",
@@ -72,6 +80,11 @@ public class AuthService {
             loginUser.getRoles(),
             loginUser.getPermissions()
         );
+    }
+
+    private jakarta.servlet.http.HttpServletRequest currentRequest() {
+        var attributes = RequestContextHolder.getRequestAttributes();
+        return attributes instanceof ServletRequestAttributes servlet ? servlet.getRequest() : null;
     }
 
     @Transactional

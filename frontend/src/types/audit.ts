@@ -1,0 +1,4 @@
+export interface AuditPage<T> { records:T[]; total:number; page:number; size:number }
+export interface AuditOperation { id:number; auditNo:string; operationName:string; module:string; operationType?:string; action?:string; bizType?:string; bizId?:number; operatorUsername?:string; operatorRealName?:string; operatorRoles?:string; requestMethod?:string; requestUri?:string; clientIp?:string; success:boolean; httpStatus?:number; businessCode?:number; costMs?:number; createdAt:string; requestParams?:string; responseSummary?:string; changeSummary?:string; traceId?:string; userAgent?:string; errorMessage?:string }
+export interface AuditStatistics { totalCount:number; successCount:number; failureCount:number; todayCount:number; averageCostMs:number }
+export interface AuditQuery { page?:number; size?:number; startTime?:string; endTime?:string; username?:string; module?:string; operationType?:string; success?:boolean; keyword?:string }

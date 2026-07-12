@@ -65,6 +65,8 @@ class SystemServiceTest {
         var result = service.createBackup("mysql", "/backup/lab_management.sql", 1L);
 
         verify(mapper).insertBackupRecord("mysql", "/backup/lab_management.sql", 1L);
-        assertThat(result).containsEntry("id", 12L).containsEntry("backupStatus", "成功");
+        assertThat(result).containsEntry("id", 12L)
+            .containsEntry("backupStatus", "已登记")
+            .containsEntry("executionPerformed", false);
     }
 }

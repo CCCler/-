@@ -1,5 +1,7 @@
 package com.hd.lab.business.controller;
 
+import com.hd.lab.audit.annotation.OperationAudit;
+import com.hd.lab.audit.enums.AuditOperationType;
 import com.hd.lab.business.dto.ApprovalRequest;
 import com.hd.lab.business.dto.BorrowRequest;
 import com.hd.lab.business.dto.EquipmentRepairRequest;
@@ -85,6 +87,7 @@ public class BusinessController {
     }
 
     @PutMapping("/equipment/borrow/{id}/approve")
+    @OperationAudit(module="equipment",action="approve_borrow",operationName="设备借用审批",type=AuditOperationType.APPROVE,bizType="equipment_borrow",bizIdExpression="#id")
     public ApiResponse<Map<String, Object>> approveBorrow(@PathVariable("id") Long id,
                                                           @Valid @RequestBody ApprovalRequest request,
                                                           @AuthenticationPrincipal LoginUser loginUser) {
@@ -149,6 +152,7 @@ public class BusinessController {
     }
 
     @PutMapping("/reservations/{id}/approve")
+    @OperationAudit(module="room",action="approve_reservation",operationName="实验室预约审批",type=AuditOperationType.APPROVE,bizType="room_reservation",bizIdExpression="#id")
     public ApiResponse<Map<String, Object>> approveReservation(@PathVariable("id") Long id,
                                                                @Valid @RequestBody ApprovalRequest request,
                                                                @AuthenticationPrincipal LoginUser loginUser) {

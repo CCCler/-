@@ -14,7 +14,10 @@ const activeKey = ref<ExtensionModuleKey>('sample')
 const modules = ref<ExtensionModuleOverview[]>([])
 
 const canManageIntegration = computed(() => auth.can('system:view') || auth.user?.userType === 'admin')
-const visibleModules = computed(() => modules.value.filter((item) => item.key !== 'panorama' && (item.key !== 'integration' || canManageIntegration.value)))
+const canViewDeployment = computed(() => auth.can('system:monitor:view') || auth.can('system:monitor:log:view') || auth.can('system:monitor:backup:record'))
+const visibleModules = computed(() => modules.value.filter((item) => item.key !== 'panorama'
+  && (item.key !== 'integration' || canManageIntegration.value)
+  && (item.key !== 'deployment' || canViewDeployment.value)))
 const activeModule = computed(() => visibleModules.value.find((item) => item.key === activeKey.value) ?? visibleModules.value[0])
 const integrationClient = ref({
   clientId: 'iot-simulator',

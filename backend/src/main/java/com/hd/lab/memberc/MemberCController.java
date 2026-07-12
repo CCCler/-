@@ -1,5 +1,7 @@
 package com.hd.lab.memberc;
 
+import com.hd.lab.audit.annotation.OperationAudit;
+import com.hd.lab.audit.enums.AuditOperationType;
 import com.hd.lab.common.ApiResponse;
 import com.hd.lab.security.LoginUser;
 import jakarta.validation.Valid;
@@ -179,6 +181,7 @@ public class MemberCController {
     }
 
     @PutMapping("/material-applications/{id}/approve")
+    @OperationAudit(module="material",action="approve_material",operationName="耗材审批",type=AuditOperationType.APPROVE,bizType="material_apply",bizIdExpression="#id")
     public ApiResponse<Map<String, Object>> approveMaterialApplication(
         @PathVariable("id") Long id,
         @Valid @RequestBody MemberCRequests.ApprovalRequest request,
@@ -203,6 +206,7 @@ public class MemberCController {
     }
 
     @PostMapping("/reports/export")
+    @OperationAudit(module="efficiency",action="export_report",operationName="报告导出",type=AuditOperationType.EXPORT,bizType="efficiency_report",recordResponse=true)
     public ApiResponse<Map<String, Object>> exportReport(
         @RequestBody MemberCRequests.ReportExportRequest request,
         @AuthenticationPrincipal LoginUser loginUser) {

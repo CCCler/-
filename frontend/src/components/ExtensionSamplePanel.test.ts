@@ -42,6 +42,7 @@ describe('ExtensionSamplePanel', () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore(pinia)
+    auth.roles = ['ROLE_ADMIN']
     auth.user = { id: 1, username: 'admin', realName: '系统管理员', userType: 'admin', dept: '实验中心', status: 'enabled' }
     return mount(ExtensionSamplePanel, { global: { plugins: [pinia, ElementPlus] } })
   }

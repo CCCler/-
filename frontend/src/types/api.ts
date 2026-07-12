@@ -82,6 +82,7 @@ export interface CurrentUser {
   userType: UserType
   dept: string
   status: 'enabled' | 'disabled'
+  roles?: string[]
 }
 
 export interface MenuItem {
@@ -554,6 +555,7 @@ export interface ServerNode {
   ip: string
   serviceStatus: 'UP' | 'DOWN' | 'DEGRADED'
   role: string
+  lastCheckAt?: string
 }
 
 export interface DeployConfig {
@@ -575,7 +577,9 @@ export interface SystemLog {
 export interface BackupRecord {
   id: number
   backupNo: string
+  backupType?: string
   target: string
-  backupStatus: '成功' | '失败'
+  backupStatus: '已登记' | '成功' | '失败' | string
   createdAt: string
+  executionPerformed?: boolean
 }

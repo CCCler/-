@@ -170,7 +170,7 @@ public interface SystemManagementMapper {
     @Select("""
         SELECT id, CONCAT('BK-', DATE_FORMAT(created_at, '%Y%m%d'), '-', LPAD(id, 4, '0')) AS backupNo,
                backup_type AS backupType, file_path AS target,
-               CASE status WHEN 'success' THEN '成功' WHEN 'failed' THEN '失败' ELSE status END AS backupStatus,
+               CASE status WHEN 'recorded' THEN '已登记' WHEN 'success' THEN '成功' WHEN 'failed' THEN '失败' ELSE status END AS backupStatus,
                created_at AS createdAt
         FROM backup_record
         ORDER BY created_at DESC, id DESC
@@ -180,7 +180,7 @@ public interface SystemManagementMapper {
 
     @Insert("""
         INSERT INTO backup_record (backup_type, file_path, status, created_by)
-        VALUES (#{backupType}, #{filePath}, 'success', #{operatorId})
+        VALUES (#{backupType}, #{filePath}, 'recorded', #{operatorId})
         """)
     int insertBackupRecord(@Param("backupType") String backupType, @Param("filePath") String filePath,
                            @Param("operatorId") Long operatorId);
