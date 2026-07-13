@@ -1,14 +1,12 @@
 package com.hd.lab.inspection.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 
 public class InspectionTaskAssignRequest {
 
     @NotBlank
     private String taskNo;
 
-    @NotNull
     private Long assigneeId;
 
     private String scheduleDate;
