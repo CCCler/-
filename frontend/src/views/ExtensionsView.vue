@@ -17,7 +17,7 @@ const modules = ref<ExtensionModuleOverview[]>([])
 
 const canManageIntegration = computed(() => auth.can('system:view') || auth.user?.userType === 'admin')
 const canViewDeployment = computed(() => auth.can('system:monitor:view') || auth.can('system:monitor:log:view') || auth.can('system:monitor:backup:record'))
-const visibleModules = computed(() => modules.value.filter((item) => item.key !== 'panorama'
+const visibleModules = computed(() => modules.value.filter((item) => item.key !== 'panorama' && item.key !== 'sample' && item.key !== 'eln'
   && (item.key !== 'integration' || canManageIntegration.value)
   && (item.key !== 'deployment' || canViewDeployment.value)))
 const activeModule = computed(() => visibleModules.value.find((item) => item.key === activeKey.value) ?? visibleModules.value[0])

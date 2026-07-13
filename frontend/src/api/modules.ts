@@ -196,6 +196,9 @@ export const extensionApi = {
     const response = await http.post('/samples', payload)
     return unwrapApiResponse(response.data)
   },
+  async deleteSample(sampleNo: string): Promise<void> {
+    await http.delete('/samples/' + encodeURIComponent(sampleNo))
+  },
   async inspectionApplications(): Promise<InspectionApplication[]> {
     const response = await http.get('/inspection-applications')
     return unwrapApiResponse(response.data)

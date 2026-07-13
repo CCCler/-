@@ -85,6 +85,8 @@ const menuCatalog: MenuItem[] = [
   { path: '/teaching', title: '教学管理', icon: 'Reading', permission: 'teaching:view' },
   { path: '/extensions', title: '扩展模块', icon: 'Connection' },
   { path: '/extensions/panorama', title: '3D 全景展示', icon: 'View' },
+  { path: '/sample', title: '样品送检', icon: 'Tickets' },
+  { path: '/eln', title: '电子实验记录本', icon: 'Notebook' },
   { path: '/system', title: '系统管理', icon: 'Setting', permission: 'system:view' },
   { path: '/audit', title: '操作审计', icon: 'DocumentChecked', permission: 'system:audit:view' },
 ]
@@ -98,7 +100,7 @@ const navGroups = computed(() => {
   const groups = [
     { name: '核心业务', paths: ['/dashboard', '/equipment', '/rooms', '/safety', '/materials'] },
     { name: '运行监控', paths: ['/iot', '/efficiency', '/monitor', '/monitor/realtime', '/monitor/alarms', '/monitor/energy', '/monitor/reports', '/monitor/dashboard', '/monitor/analysis'] },
-    { name: '教学科研', paths: ['/teaching', '/extensions', '/extensions/panorama'] },
+    { name: '教学科研', paths: ['/teaching', '/extensions', '/extensions/panorama', '/sample', '/eln'] },
     { name: '系统管理', paths: ['/system', '/audit'] },
   ]
 

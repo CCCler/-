@@ -27,6 +27,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/register', component: lazyView('../views/RegisterView.vue'), meta: { public: true, title: '用户注册' } },
   { path: '/device/scan/:token', component: lazyView('../views/EquipmentScanView.vue'), meta: { public: true, title: '设备扫码' } },
   { path: '/device/repair/:id', component: lazyView('../views/EquipmentRepairView.vue'), meta: { title: '设备报修' } },
+      { path: '/scan/:sampleNo', component: lazyView('../views/SampleScanView.vue'), meta: { public: true, title: '样品详情' } },
   {
     path: '/',
     component: lazyLayout('../layouts/MainLayout.vue'),
@@ -54,6 +55,8 @@ export const routes: RouteRecordRaw[] = [
       { path: 'monitor', component: lazyView('../views/MonitorCenterView.vue'), meta: { title: '运维监控中心', permission: 'system:monitor:view' } },
       { path: 'extensions', component: lazyView('../views/ExtensionsView.vue'), meta: { title: '扩展模块' } },
       { path: 'extensions/panorama', component: lazyView('../views/PanoramaExplorer.vue'), meta: { title: '3D 全景展示' } },
+      { path: 'sample', component: lazyView('../views/SampleInspectionView.vue'), meta: { title: '样品送检' } },
+      { path: 'eln', component: lazyView('../views/ElnView.vue'), meta: { title: '电子实验记录本' } },
       { path: 'system', component: lazyView('../views/SystemView.vue'), meta: { title: '系统管理', permission: 'system:view' } },
       { path: 'audit', component: lazyView('../views/AuditCenterView.vue'), meta: { title: '操作审计中心', permission: 'system:audit:view' } },
     ],
