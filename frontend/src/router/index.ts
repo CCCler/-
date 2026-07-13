@@ -24,6 +24,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/dashboard' },
   { path: '/monitor/dashboard', component: lazyView('../views/MonitorDashboardView.vue'), meta: { title: '监控大屏' } },
   { path: '/login', component: lazyView('../views/LoginView.vue'), meta: { public: true, title: '登录' } },
+  { path: '/face-verify', component: lazyView('../views/auth/FaceVerifyView.vue'), meta: { public: true, title: '管理员人脸验证' } },
   { path: '/register', component: lazyView('../views/RegisterView.vue'), meta: { public: true, title: '用户注册' } },
   { path: '/device/scan/:token', component: lazyView('../views/EquipmentScanView.vue'), meta: { public: true, title: '设备扫码' } },
   { path: '/device/repair/:id', component: lazyView('../views/EquipmentRepairView.vue'), meta: { title: '设备报修' } },

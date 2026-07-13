@@ -3,6 +3,9 @@ import { authApi } from '../api/modules'
 import type { CurrentUser, LoginRequest, MenuItem } from '../types/api'
 
 const TOKEN_KEY = 'lab-platform-token'
+export const FACE_TICKET_KEY = 'lab-platform-face-ticket'
+export const FACE_TICKET_EXPIRES_KEY = 'lab-platform-face-ticket-expires'
+export const FACE_LIVENESS_ACTION_KEY = 'lab-platform-face-liveness-action'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -20,6 +23,17 @@ export const useAuthStore = defineStore('auth', {
   actions: {
     async login(request: LoginRequest) {
       const result = await authApi.login(request)
+      if (result.requiresFaceVerification && result.faceTicket) {
+        this.logout()
+        sessionStorage.setItem(FACE_TICKET_KEY, result.faceTicket)
+        sessionStorage.setItem(FACE_TICKET_EXPIRES_KEY, String(Date.now() + (result.expiresIn ?? 120) * 1000))
+        if (result.livenessAction) sessionStorage.setItem(FACE_LIVENESS_ACTION_KEY, result.livenessAction)
+        return result
+      }
+      this.applyAuthenticatedResult(result)
+      return result
+    },
+    applyAuthenticatedResult(result: Awaited<ReturnType<typeof authApi.login>>) {
       this.token = result.token
       this.user = result.user
       this.permissions = result.permissions
@@ -47,6 +61,9 @@ export const useAuthStore = defineStore('auth', {
       this.roles = []
       this.menus = []
       localStorage.removeItem(TOKEN_KEY)
+      sessionStorage.removeItem(FACE_TICKET_KEY)
+      sessionStorage.removeItem(FACE_TICKET_EXPIRES_KEY)
+      sessionStorage.removeItem(FACE_LIVENESS_ACTION_KEY)
     },
   },
 })

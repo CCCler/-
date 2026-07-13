@@ -22,6 +22,7 @@ describe('auth store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
+    sessionStorage.clear()
     apiMocks.login.mockReset()
     apiMocks.me.mockReset()
     apiMocks.login.mockResolvedValue(authResult)
@@ -47,6 +48,19 @@ describe('auth store', () => {
 
     expect(auth.token).toBe('')
     expect(auth.user).toBeNull()
+  })
+
+  it('stores only a temporary face ticket for administrator challenge', async () => {
+    apiMocks.login.mockResolvedValueOnce({ requiresFaceVerification: true, faceTicket: 'face-ticket', livenessAction: 'BLINK', expiresIn: 120 })
+    const auth = useAuthStore()
+
+    const result = await auth.login({ username: 'admin', password: '123456' })
+
+    expect(result.requiresFaceVerification).toBe(true)
+    expect(auth.token).toBe('')
+    expect(localStorage.getItem('lab-platform-token')).toBeNull()
+    expect(sessionStorage.getItem('lab-platform-face-ticket')).toBe('face-ticket')
+    expect(sessionStorage.getItem('lab-platform-face-liveness-action')).toBe('BLINK')
   })
 
   it('restores user, permissions, and menus from a persisted real token', async () => {

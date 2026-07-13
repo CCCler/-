@@ -71,7 +71,11 @@ async function submit() {
   clearMoodTimer()
   loginMood.value = 'idle'
   try {
-    await auth.login({ username: form.username, password: form.password })
+    const result = await auth.login({ username: form.username, password: form.password })
+    if (result.requiresFaceVerification) {
+      await router.push('/face-verify')
+      return
+    }
     setTransientMood('success', 700)
     await waitForSuccessMood()
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'

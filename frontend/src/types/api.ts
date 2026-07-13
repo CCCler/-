@@ -149,6 +149,10 @@ export interface LoginResult {
   tokenType?: string
   expiresIn?: number
   roles?: string[]
+  requiresFaceVerification?: boolean
+  faceTicket?: string
+  livenessAction?: 'BLINK' | 'TURN_LEFT' | 'TURN_RIGHT' | 'OPEN_MOUTH'
+  faceVerified?: boolean
 }
 
 export interface RegisterPayload {

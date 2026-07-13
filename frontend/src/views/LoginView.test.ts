@@ -26,6 +26,7 @@ describe('LoginView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
+    sessionStorage.clear()
     routerMocks.push.mockClear()
     apiMocks.login.mockReset()
     apiMocks.login.mockResolvedValue({
@@ -127,5 +128,19 @@ describe('LoginView', () => {
 
     wrapper.unmount()
     vi.useRealTimers()
+  })
+
+  it('redirects an administrator challenge without storing a bearer token', async () => {
+    apiMocks.login.mockResolvedValueOnce({ requiresFaceVerification: true, faceTicket: 'face-ticket', livenessAction: 'BLINK', expiresIn: 120 })
+    const wrapper = mount(LoginView, { global: { plugins: [ElementPlus], stubs: ['RouterLink'] } })
+    await wrapper.find('input[placeholder="用户名"]').setValue('admin')
+    await wrapper.find('input[placeholder="密码"]').setValue('demo')
+
+    await wrapper.get('form').trigger('submit')
+    await nextTick()
+
+    expect(routerMocks.push).toHaveBeenCalledWith('/face-verify')
+    expect(localStorage.getItem('lab-platform-token')).toBeNull()
+    expect(sessionStorage.getItem('lab-platform-face-ticket')).toBe('face-ticket')
   })
 })
