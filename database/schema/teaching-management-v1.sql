@@ -1,6 +1,6 @@
 -- 智慧实验室教学管理模块 v1 数据库基线
--- 用途：在新环境中一次性创建教学管理模块的最终表结构。
--- 历史环境请继续按 database/migration/ 中的增量迁移顺序升级。
+-- 用途：在已有智慧实验室基础数据库上，一次性升级或创建教学管理模块最终结构。
+-- 执行效果覆盖 database/migration/ 中 9 个教学增量 SQL；历史迁移文件继续保留作为逐阶段升级路径。
 -- 本脚本不包含测试数据、用户或固定角色 ID；RBAC 基础表不存在时自动跳过权限初始化。
 -- 生成日期：2026-07-13
 
@@ -356,6 +356,153 @@ CREATE TABLE IF NOT EXISTS `experiment_process_log` (
   KEY `idx_process_log_process` (`process_id`,`created_at`,`deleted`),
   KEY `idx_process_log_operator` (`operator_id`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='实验过程动作日志表';
+
+-- 旧教学库兼容升级：以下条件 DDL 使本脚本对任务开始前已存在的旧教学表具有与增量 migration 相同的升级效果。
+-- 所有补列和补索引操作均通过 information_schema 判断，重复执行不会重复修改。
+
+-- Phase 3 任务字段
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_task' AND COLUMN_NAME='published_at'),
+  'SELECT 1',
+  'ALTER TABLE experiment_task ADD COLUMN published_at DATETIME NULL COMMENT ''发布时间'' AFTER status'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_task' AND COLUMN_NAME='closed_at'),
+  'SELECT 1',
+  'ALTER TABLE experiment_task ADD COLUMN closed_at DATETIME NULL COMMENT ''关闭时间'' AFTER published_at'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_task' AND COLUMN_NAME='archived_at'),
+  'SELECT 1',
+  'ALTER TABLE experiment_task ADD COLUMN archived_at DATETIME NULL COMMENT ''归档时间'' AFTER closed_at'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_task' AND COLUMN_NAME='version'),
+  'SELECT 1',
+  'ALTER TABLE experiment_task ADD COLUMN version INT NULL DEFAULT 0 COMMENT ''乐观锁版本'' AFTER archived_at'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+
+-- Phase 4 提交字段
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_submission' AND COLUMN_NAME='current_version'),
+  'SELECT 1',
+  'ALTER TABLE experiment_submission ADD COLUMN current_version INT NULL DEFAULT 1 COMMENT ''当前提交版本'' AFTER submitted_at'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_submission' AND COLUMN_NAME='is_late'),
+  'SELECT 1',
+  'ALTER TABLE experiment_submission ADD COLUMN is_late TINYINT NULL DEFAULT 0 COMMENT ''是否迟交'' AFTER current_version'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_submission' AND COLUMN_NAME='returned_at'),
+  'SELECT 1',
+  'ALTER TABLE experiment_submission ADD COLUMN returned_at DATETIME NULL COMMENT ''退回时间'' AFTER is_late'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_submission' AND COLUMN_NAME='returned_by'),
+  'SELECT 1',
+  'ALTER TABLE experiment_submission ADD COLUMN returned_by BIGINT NULL COMMENT ''退回人'' AFTER returned_at'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_submission' AND COLUMN_NAME='return_comment'),
+  'SELECT 1',
+  'ALTER TABLE experiment_submission ADD COLUMN return_comment VARCHAR(1000) NULL COMMENT ''退回意见'' AFTER returned_by'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+
+-- Phase 5 评分字段
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_task' AND COLUMN_NAME='total_score'),
+  'SELECT 1',
+  'ALTER TABLE experiment_task ADD COLUMN total_score DECIMAL(5,2) NULL DEFAULT 100.00 COMMENT ''任务满分'' AFTER deadline'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+
+-- Phase 7 过程字段与索引
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_process' AND COLUMN_NAME='student_id'),
+  'SELECT 1',
+  'ALTER TABLE experiment_process ADD COLUMN student_id BIGINT NULL COMMENT ''当前实验学生ID'' AFTER class_id'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_process_equipment' AND COLUMN_NAME='user_id'),
+  'SELECT 1',
+  'ALTER TABLE experiment_process_equipment ADD COLUMN user_id BIGINT NULL COMMENT ''设备使用人ID'' AFTER equipment_id'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_process' AND INDEX_NAME='idx_process_student_task_status'),
+  'SELECT 1',
+  'CREATE INDEX idx_process_student_task_status ON experiment_process(student_id,task_id,status,deleted)'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+
+-- Phase 7.5 预约收敛字段与索引
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_reservation' AND COLUMN_NAME='class_id'),
+  'SELECT 1',
+  'ALTER TABLE experiment_reservation ADD COLUMN class_id BIGINT NULL COMMENT ''教学班级ID；历史空值按任务课程全部有效班级兼容'' AFTER teacher_id'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_reservation' AND COLUMN_NAME='room_reservation_id'),
+  'SELECT 1',
+  'ALTER TABLE experiment_reservation ADD COLUMN room_reservation_id BIGINT NULL COMMENT ''权威场地预约ID；历史记录允许为空'' AFTER room_id'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_reservation' AND INDEX_NAME='idx_experiment_reservation_class_time'),
+  'SELECT 1',
+  'CREATE INDEX idx_experiment_reservation_class_time ON experiment_reservation(class_id,start_time,end_time,status,deleted)'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_reservation' AND INDEX_NAME='idx_experiment_reservation_room_link'),
+  'SELECT 1',
+  'CREATE INDEX idx_experiment_reservation_room_link ON experiment_reservation(room_reservation_id,deleted)'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+
+-- Phase 8A 设备来源字段与索引
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_process_equipment' AND COLUMN_NAME='usage_source'),
+  'SELECT 1',
+  'ALTER TABLE experiment_process_equipment ADD COLUMN usage_source VARCHAR(32) NULL COMMENT ''使用登记来源：manual/qr'' AFTER status'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = IF(
+  EXISTS (SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='experiment_process_equipment' AND INDEX_NAME='idx_process_equipment_idempotent'),
+  'SELECT 1',
+  'CREATE INDEX idx_process_equipment_idempotent ON experiment_process_equipment(process_id,user_id,equipment_id,status,deleted)'
+);
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET FOREIGN_KEY_CHECKS = 1;
 

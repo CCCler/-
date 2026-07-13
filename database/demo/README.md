@@ -12,8 +12,9 @@
 
 目标数据库必须先具备平台基础结构。这里的“基础结构”就是已存在的用户、角色、权限、课程、实验室、设备和普通场地预约等平台表；本演示包不会重建这些表。
 
-1. 初始化基础系统表和基础数据，包括用户、角色、权限、实验室和设备。
-2. 对已有平台数据库，按下面的明确顺序执行教学增量迁移：
+1. 初始化基础系统表和基础数据，包括用户、角色、权限、实验室和设备；允许保留任务开始前已有的旧版 `experiment_task`、`experiment_submission`。
+2. 推荐直接执行 `database/schema/teaching-management-v1.sql`。该单文件会创建教学专属表，并通过条件 DDL 为旧教学表补齐最终字段和索引，执行效果覆盖以下 9 个教学增量迁移。
+3. 若部署系统要求保留逐阶段升级，则改为按下面的明确顺序执行 migration；不要在同一次部署中再重复执行基线：
    1. `database/migration/2026-07-13-teaching-phase1.sql`
    2. `database/migration/2026-07-13-teaching-phase3-task.sql`
    3. `database/migration/2026-07-13-teaching-phase4-submission.sql`
@@ -23,12 +24,12 @@
    7. `database/migration/2026-07-13-teaching-phase7-5-convergence.sql`
    8. `database/migration/2026-07-13-teaching-phase8a-qr.sql`
    9. `database/migration/2026-07-13-teaching-phase10b-permission-alignment.sql`
-3. 确认四种标准角色已经获得教学权限。
-4. 最后人工执行 `database/demo/teaching-demo-data.sql`。
+4. 确认四种标准角色已经获得教学权限。
+5. 最后人工执行 `database/demo/teaching-demo-data.sql`。
 
-`database/schema/teaching-management-v1.sql` 是“基础平台已存在、教学表尚未建立”时的一次性最终教学结构脚本，便于新环境快速安装教学模块。若现有数据库已经有旧版 `experiment_task` 或 `experiment_submission`，必须执行上述 migration，由增量脚本补齐兼容字段；不能只执行基线脚本，因为 `CREATE TABLE IF NOT EXISTS` 不会为旧表补列。
+`database/schema/teaching-management-v1.sql` 面向“基础平台和旧教学表已经存在”的环境。最终 `CREATE TABLE IF NOT EXISTS` 负责缺失表，基于 `information_schema` 的条件 `ALTER TABLE` 和 `CREATE INDEX` 负责旧表补列、补索引；连续执行不会重复修改。
 
-注意：完整 `database/schema/init.sql` 内含旧教学表，不能不经迁移就直接与教学基线串行覆盖。已有旧教学数据的数据库应走 migration 路径。演示 SQL 必须保持在 `database/demo/` 并由人工执行，不能放入自动迁移目录。
+演示 SQL 必须保持在 `database/demo/` 并由人工执行，不能放入自动迁移目录。
 
 ## 3. 依赖环境
 

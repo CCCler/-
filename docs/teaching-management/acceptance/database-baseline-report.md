@@ -5,11 +5,11 @@
 
 ## 1. 基线 SQL 用途
 
-新环境使用 `database/schema/teaching-management-v1.sql` 一次性创建教学管理模块 v1 的最终结构。该脚本直接定义最终表、字段、默认值、索引和唯一约束，不包含历史 `ALTER`，也不包含测试数据、固定用户、固定角色 ID、`DROP`、`DELETE` 或 `UPDATE` 语句。
+已有智慧实验室基础数据库使用 `database/schema/teaching-management-v1.sql` 一次性升级或创建教学管理模块 v1 的最终结构。该脚本直接定义最终表、字段、默认值、索引和唯一约束，并包含 19 个基于 `information_schema` 判断的条件 DDL，用于为任务开始前已经存在的旧教学表补列、补索引；不包含测试数据、固定用户、固定角色 ID、`DROP`、`DELETE` 或 `UPDATE` 语句。
 
 基线 SQL 只拥有教学领域表。`course`、`file_resource`、`lab_room`、`lab_equipment`、`room_reservation`、用户与 RBAC 等主数据表仍由平台基础 schema 或各自模块负责；完整应用的新环境初始化应先完成“不含本报告 18 张教学表”的平台基础结构，再执行本基线。
 
-当前 `database/schema/init.sql` 仍包含 `experiment_task`、`experiment_submission` 等历史教学表定义，因此新环境不能直接采用“完整执行 `init.sql` 后再执行基线”的顺序，否则 `CREATE TABLE IF NOT EXISTS` 会保留旧结构。正确方式是由部署编排提供非教学基础 schema，再执行本基线；`init.sql + 增量迁移` 仅用于第 2 节所述历史升级路径。
+当前 `database/schema/init.sql` 包含旧版 `experiment_task`、`experiment_submission`。现在可以采用“先准备原有基础数据库，再执行教学基线”的顺序：最终建表语句负责新增教学表，条件 DDL 负责补齐旧表，因此无需再逐个人工执行 9 个教学 migration。
 
 权限初始化具有以下兼容行为：
 
@@ -20,7 +20,7 @@
 
 ## 2. 增量迁移用途
 
-已有环境继续使用 `database/migration/` 中的历史升级路径，不使用基线覆盖已有表。Phase 10B 未修改或删除任何历史迁移文件；入口验收修复新增了数据型权限迁移，完整教学迁移依赖顺序为：
+`database/migration/` 继续保留为逐阶段历史升级路径；其最终效果已收敛到单文件基线。部署时应在“执行一次基线”和“依次执行 migration”之间二选一。Phase 10B 未修改或删除任何历史迁移文件；完整教学迁移依赖顺序为：
 
 1. `2026-07-13-teaching-phase1.sql`
 2. `2026-07-13-teaching-phase3-task.sql`
@@ -112,7 +112,7 @@ Phase 7.5 必须在 Phase 7 后执行，不能使用文件名字典序代替业�
 ## 7. 剩余风险与使用约束
 
 - 本基线不是平台全库初始化脚本；完整应用启动前必须先创建用户、权限、课程、文件、实验室、设备和普通场地预约等外部模块结构。
-- 当前平台尚未提供独立的“非教学基础 schema”文件；新环境部署编排必须从基础结构中排除本报告的 18 张教学表，不能直接把未裁剪的 `init.sql` 与基线串行执行。
+- 基线以任务开始前的原有平台结构为前置条件；若基础用户、权限、课程、文件、实验室、设备或普通场地预约表缺失，相应业务与演示数据无法使用。
 - 跨模块关系沿用现有逻辑关联，没有在基线中新增可能阻断历史数据的物理外键。
 - RBAC 表不存在时权限会被有意跳过；平台 RBAC 完成后需再次执行基线，或由统一权限部署流程初始化。
 - 角色授权只识别 `ROLE_ADMIN`、`ROLE_TEACHER`、`ROLE_STUDENT`、`ROLE_LAB_MANAGER`；定制角色需由管理员按实际职责授权。

@@ -393,9 +393,10 @@ WHERE @demo_ready=1
 INSERT IGNORE INTO experiment_process_equipment
   (process_id,equipment_id,user_id,borrow_id,quantity,status,usage_source,
    allocated_at,actual_return_at,remark,created_at,updated_at,created_by,updated_by,deleted)
-SELECT usage.process_id,usage.equipment_id,usage.user_id,NULL,1,usage.status,usage.usage_source,
-       usage.allocated_at,usage.actual_return_at,usage.remark,
-       @demo_created_at,@demo_created_at,usage.user_id,usage.user_id,0
+SELECT equipment_usage.process_id,equipment_usage.equipment_id,equipment_usage.user_id,NULL,1,
+       equipment_usage.status,equipment_usage.usage_source,
+       equipment_usage.allocated_at,equipment_usage.actual_return_at,equipment_usage.remark,
+       @demo_created_at,@demo_created_at,equipment_usage.user_id,equipment_usage.user_id,0
 FROM (
   SELECT @demo_process_running_id process_id,@demo_panorama_equipment_id equipment_id,
          @demo_student01_id user_id,'in_use' status,'panorama' usage_source,
@@ -409,7 +410,7 @@ FROM (
   SELECT @demo_process_not_started_id,@demo_manual_equipment_id,@demo_student03_id,
          'allocated','manual',NULL,NULL,
          '演示学生03人工预分配设备；实验未开始，不计实际使用时间'
-) usage
+) equipment_usage
 WHERE @demo_ready=1;
 
 -- ============================================================
