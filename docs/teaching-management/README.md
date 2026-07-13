@@ -77,21 +77,7 @@
 
 ## 6. 数据库迁移说明
 
-新环境先初始化不含 18 张教学表的平台基础结构，再执行 `database/schema/teaching-management-v1.sql` 一次性创建教学模块最终结构；当前完整 `init.sql` 含历史教学表，不能与基线直接串行使用。验证方式和部署约束见 [数据库基线验收报告](acceptance/database-baseline-report.md)。
-
-已有环境先初始化 `database/schema/init.sql`，再按依赖顺序执行：
-
-1. `database/migration/2026-07-13-teaching-phase1.sql`
-2. `database/migration/2026-07-13-teaching-phase3-task.sql`
-3. `database/migration/2026-07-13-teaching-phase4-submission.sql`
-4. `database/migration/2026-07-13-teaching-phase5-review.sql`
-5. `database/migration/2026-07-13-teaching-phase6-reservation.sql`
-6. `database/migration/2026-07-13-teaching-phase7-process.sql`
-7. `database/migration/2026-07-13-teaching-phase7-5-convergence.sql`
-8. `database/migration/2026-07-13-teaching-phase8a-qr.sql`
-9. `database/migration/2026-07-13-teaching-phase10b-permission-alignment.sql`
-
-Phase 2、8B、9A、9B 和 10A 没有教学数据库迁移。Phase 7.5 必须在 Phase 7 后执行，不能按文件名字典序替代依赖顺序。部署前应备份数据库，并按 [部署指南](acceptance/deployment-guide.md) 验证迁移状态。
+目标环境先准备任务开始前的原有平台数据库，再执行 `database/migration/teaching-management-v1.sql`。该单文件包含最终教学表、旧教学表兼容补列、索引和权限初始化，连续执行幂等；原9个阶段 SQL 已收敛并删除。部署前应备份数据库，并按 [部署指南](acceptance/deployment-guide.md) 验证安装状态。
 
 ## 7. 后端入口
 

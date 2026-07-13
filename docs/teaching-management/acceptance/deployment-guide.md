@@ -12,18 +12,9 @@
 
 ## 2. 数据库准备
 
-首次部署先执行 `database/schema/init.sql`，随后严格按以下顺序执行教学迁移：
+首次部署先准备任务开始前的原有平台数据库，随后执行 `database/migration/teaching-management-v1.sql`。
 
-1. `2026-07-13-teaching-phase1.sql`
-2. `2026-07-13-teaching-phase3-task.sql`
-3. `2026-07-13-teaching-phase4-submission.sql`
-4. `2026-07-13-teaching-phase5-review.sql`
-5. `2026-07-13-teaching-phase6-reservation.sql`
-6. `2026-07-13-teaching-phase7-process.sql`
-7. `2026-07-13-teaching-phase7-5-convergence.sql`
-8. `2026-07-13-teaching-phase8a-qr.sql`
-
-执行前备份数据库。迁移不得跳过 Phase 7 直接执行 Phase 7.5；不得删除旧 `course`、`experiment_task`、`experiment_submission` 或历史预约数据。
+执行前备份数据库。该脚本不得与已删除的阶段 SQL 重复执行；不得删除旧 `course`、`experiment_task`、`experiment_submission` 或历史预约数据。
 
 迁移后检查新增表、可空兼容字段和索引，并抽样确认旧教学接口仍可查询历史数据。
 
@@ -51,7 +42,7 @@ npm.cmd run build
 
 ## 5. 权限准备
 
-先执行 `database/migration/2026-07-13-teaching-phase10b-permission-alignment.sql`。该迁移为四种标准角色幂等授予 `teaching:statistics:view`，并保证实验室管理员具备教学模块入口权限。自定义角色仍需通过现有 RBAC 能力分配所需 `teaching:*` 权限，特别检查：
+`database/migration/teaching-management-v1.sql` 会为四种标准角色幂等授予教学权限，并保证实验室管理员具备教学模块入口权限。自定义角色仍需通过现有 RBAC 能力分配所需 `teaching:*` 权限，特别检查：
 
 - 教师：任务管理、提交查看、批阅、预约和过程查看。
 - 学生：任务查看、报告提交、本人过程与成绩查看。

@@ -8,7 +8,7 @@ Phase 7 继续使用 Phase 1 已创建的：
 - `experiment_attendance`：保存过程与学生签到、签退时间和状态。
 - `experiment_process_equipment`：保存过程、设备、数量、分配和归还时间。
 
-为兼容本阶段“学生个人过程”语义，迁移 `database/migration/2026-07-13-teaching-phase7-process.sql` 只增加：
+为兼容本阶段“学生个人过程”语义，迁移 `database/migration/teaching-management-v1.sql` 只增加：
 
 - `experiment_process.student_id BIGINT NULL`：标识当前学生；旧班级级过程保持 `NULL`。
 - `experiment_process_equipment.user_id BIGINT NULL`：明确设备使用人；旧记录保持 `NULL`。

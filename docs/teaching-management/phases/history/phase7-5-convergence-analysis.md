@@ -30,7 +30,7 @@
 
 ### 3.1 表结构与职责
 
-表由 `database/migration/2026-07-13-teaching-phase6-reservation.sql` 创建。主键为 `id`，核心字段为 `reservation_no`、`task_id`、`teacher_id`、`room_id`、时间、人数、`status`、申请/审批信息、`version` 和审计字段。`reservation_equipment` 保存教学设备需求。
+表由 `database/migration/teaching-management-v1.sql` 创建。主键为 `id`，核心字段为 `reservation_no`、`task_id`、`teacher_id`、`room_id`、时间、人数、`status`、申请/审批信息、`version` 和审计字段。`reservation_equipment` 保存教学设备需求。
 
 当前 `TeachingReservationController` 提供创建、本人列表、详情、待审批、批准、驳回和取消接口。`TeachingReservationService.approve()` 使用事务，锁顺序为教师、任务关联班级、实验室、按 ID 排序的设备、教学预约，并通过 `TeachingReservationMapper.lockRoomConflicts()`、`lockTeacherConflicts()`、`lockClassConflicts()` 和 `lockEquipmentUsage()` 做审批时复检。
 
@@ -44,7 +44,7 @@
 
 ## 4. 实验过程和签到的当前实际语义
 
-`experiment_process` 由 `database/migration/2026-07-13-teaching-phase1.sql` 创建，Phase 7 迁移新增 `student_id`。`TeachingProcessService.start()` 使用 JWT 当前学生 ID，查询 `TeachingProcessMapper.studentClass()` 得到学生有效班级，并写入 `task_id/class_id/student_id/room_id/reservation_id`。`TeachingProcessMapper.runningCount()` 保证同一学生、同一任务至多一个 `running` 过程。因此当前实际粒度已经是“学生级实际实验执行实例”，不是班级级过程。
+`experiment_process` 由 `database/migration/teaching-management-v1.sql` 创建，Phase 7 迁移新增 `student_id`。`TeachingProcessService.start()` 使用 JWT 当前学生 ID，查询 `TeachingProcessMapper.studentClass()` 得到学生有效班级，并写入 `task_id/class_id/student_id/room_id/reservation_id`。`TeachingProcessMapper.runningCount()` 保证同一学生、同一任务至多一个 `running` 过程。因此当前实际粒度已经是“学生级实际实验执行实例”，不是班级级过程。
 
 `experiment_process.reservation_id` 当前实际指向 `experiment_reservation.id`；Phase 1 字段注释“场地预约ID”已经过时。该字段继续保留为教学预约引用，权威场地预约通过 `experiment_reservation.room_reservation_id` 间接获得。
 
@@ -96,6 +96,6 @@
 
 ## 9. 是否需要数据库迁移
 
-需要新增 `database/migration/2026-07-13-teaching-phase7-5-convergence.sql`。迁移只为 `experiment_reservation` 增加可空 `room_reservation_id BIGINT NULL`、`class_id BIGINT NULL` 及查询索引；不删除表或字段，不改变既有字段含义，不更新任何历史业务记录。迁移必须通过 `information_schema` 条件判断保证重复执行安全。
+需要新增 `database/migration/teaching-management-v1.sql`。迁移只为 `experiment_reservation` 增加可空 `room_reservation_id BIGINT NULL`、`class_id BIGINT NULL` 及查询索引；不删除表或字段，不改变既有字段含义，不更新任何历史业务记录。迁移必须通过 `information_schema` 条件判断保证重复执行安全。
 
 `room_reservation` 现有结构没有阻碍：`applicant_id` 可保存任课教师，`purpose` 可保存教学预约编号和任务用途，现有 `approved/cancelled` 字符串状态及取消原因字段能够支持关联和同步取消。因此无需降级为“双表永久并列”的方案。

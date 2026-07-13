@@ -6,7 +6,7 @@
 
 ## 2. 数据库变化
 
-迁移脚本：`database/migration/2026-07-13-teaching-phase6-reservation.sql`。
+迁移脚本：`database/migration/teaching-management-v1.sql`。
 
 - 新增 `experiment_reservation`：保存预约编号、任务、教师、实验室、时间、人数、状态、申请原因和审批信息。
 - 新增 `reservation_equipment`：按设备资产 ID 保存预约数量。

@@ -23,7 +23,7 @@
 
 ### 数据库与文档
 
-- `database/migration/2026-07-13-teaching-phase3-task.sql`
+- `database/migration/teaching-management-v1.sql`
 - `docs/teaching-management/phases/history/phase3-database.md`
 - `docs/teaching-management/phases/phase3-task.md`
 
@@ -38,7 +38,7 @@
 
 ## 4. 数据库变化
 
-迁移脚本为 `database/migration/2026-07-13-teaching-phase3-task.sql`：
+迁移脚本为 `database/migration/teaching-management-v1.sql`：
 
 - `experiment_task` 新增可空兼容字段：`published_at`、`closed_at`、`archived_at`、`version`。
 - 新增 `experiment_task_attachment`，逻辑关联 `experiment_task` 和通用 `file_resource`。

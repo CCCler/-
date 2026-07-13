@@ -57,9 +57,9 @@ class TeachingTaskServiceTest {
     void installSchema() throws Exception {
         try (Connection connection = dataSource.getConnection()) {
             ScriptUtils.executeSqlScript(connection,
-                new FileSystemResource("../database/migration/2026-07-13-teaching-phase1.sql"));
+                new FileSystemResource("../database/migration/teaching-management-v1.sql"));
             ScriptUtils.executeSqlScript(connection,
-                new FileSystemResource("../database/migration/2026-07-13-teaching-phase3-task.sql"));
+                new FileSystemResource("../database/migration/teaching-management-v1.sql"));
         }
     }
 

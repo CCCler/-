@@ -6,7 +6,7 @@
 
 ## 2. 数据库变化
 
-迁移脚本：`database/migration/2026-07-13-teaching-phase4-submission.sql`。
+迁移脚本：`database/migration/teaching-management-v1.sql`。
 
 ### `experiment_submission` 兼容扩展
 

@@ -49,9 +49,8 @@ class TeachingPanoramaEquipmentServiceTest {
     @BeforeAll
     void installSchema() throws Exception {
         try(Connection connection=dataSource.getConnection()) {
-            for(String file:List.of("phase1","phase3-task","phase6-reservation","phase7-process","phase7-5-convergence","phase8a-qr")) {
-                ScriptUtils.executeSqlScript(connection,new FileSystemResource("../database/migration/2026-07-13-teaching-"+file+".sql"));
-            }
+            ScriptUtils.executeSqlScript(connection,
+                new FileSystemResource("../database/migration/teaching-management-v1.sql"));
         }
     }
 

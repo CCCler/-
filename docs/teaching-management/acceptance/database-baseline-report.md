@@ -5,7 +5,7 @@
 
 ## 1. 基线 SQL 用途
 
-已有智慧实验室基础数据库使用 `database/schema/teaching-management-v1.sql` 一次性升级或创建教学管理模块 v1 的最终结构。该脚本直接定义最终表、字段、默认值、索引和唯一约束，并包含 19 个基于 `information_schema` 判断的条件 DDL，用于为任务开始前已经存在的旧教学表补列、补索引；不包含测试数据、固定用户、固定角色 ID、`DROP`、`DELETE` 或 `UPDATE` 语句。
+已有智慧实验室基础数据库使用 `database/migration/teaching-management-v1.sql` 一次性升级或创建教学管理模块 v1 的最终结构。该脚本直接定义最终表、字段、默认值、索引和唯一约束，并包含 19 个基于 `information_schema` 判断的条件 DDL，用于为任务开始前已经存在的旧教学表补列、补索引；不包含测试数据、固定用户、固定角色 ID、`DROP`、`DELETE` 或 `UPDATE` 语句。
 
 基线 SQL 只拥有教学领域表。`course`、`file_resource`、`lab_room`、`lab_equipment`、`room_reservation`、用户与 RBAC 等主数据表仍由平台基础 schema 或各自模块负责；完整应用的新环境初始化应先完成“不含本报告 18 张教学表”的平台基础结构，再执行本基线。
 
@@ -18,21 +18,9 @@
 - 角色授权通过 `role_code` 和 `permission_code` 关联，不依赖主键值。
 - 脚本使用基础 RBAC 与增强 RBAC 的共同字段，兼容 `database/schema/init.sql` 和当前最终 RBAC 结构。
 
-## 2. 增量迁移用途
+## 2. 单文件迁移用途
 
-`database/migration/` 继续保留为逐阶段历史升级路径；其最终效果已收敛到单文件基线。部署时应在“执行一次基线”和“依次执行 migration”之间二选一。Phase 10B 未修改或删除任何历史迁移文件；完整教学迁移依赖顺序为：
-
-1. `2026-07-13-teaching-phase1.sql`
-2. `2026-07-13-teaching-phase3-task.sql`
-3. `2026-07-13-teaching-phase4-submission.sql`
-4. `2026-07-13-teaching-phase5-review.sql`
-5. `2026-07-13-teaching-phase6-reservation.sql`
-6. `2026-07-13-teaching-phase7-process.sql`
-7. `2026-07-13-teaching-phase7-5-convergence.sql`
-8. `2026-07-13-teaching-phase8a-qr.sql`
-9. `2026-07-13-teaching-phase10b-permission-alignment.sql`
-
-Phase 7.5 必须在 Phase 7 后执行，不能使用文件名字典序代替业务依赖顺序。其他非教学迁移继续按所属模块的部署规范执行。
+原9个阶段 SQL 的最终效果已经收敛到 `database/migration/teaching-management-v1.sql`，阶段 SQL 已删除。阶段设计与实施文档继续作为历史记录，但所有新环境和任务开始前的旧环境统一执行这一份脚本。
 
 ## 3. 最终表列表
 
@@ -70,7 +58,7 @@ Phase 7.5 必须在 Phase 7 后执行，不能使用文件名字典序代替业�
 ### 5.1 空库基线验证
 
 1. 创建空数据库 `lab_teaching_baseline_20260713`。
-2. 连续执行两次 `database/schema/teaching-management-v1.sql`。
+2. 连续执行两次 `database/migration/teaching-management-v1.sql`。
 3. 查询 `information_schema` 核对目标表、字段和索引。
 4. 结果：两次执行均成功，目标教学表为 18 张；17 个 `teaching:*` 教学权限无重复，不再生成无前缀权限码。
 

@@ -6,7 +6,7 @@
 
 ## 2. 数据库变化
 
-迁移脚本：`database/migration/2026-07-13-teaching-phase7-process.sql`。
+迁移脚本：`database/migration/teaching-management-v1.sql`。
 
 - 复用 `experiment_process`，新增可空兼容字段 `student_id`。
 - 复用 `experiment_attendance`，不新增重复签到表。

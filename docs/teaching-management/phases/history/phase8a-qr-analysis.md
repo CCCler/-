@@ -117,7 +117,7 @@ WHERE e.deleted = 0 AND e.qr_token = #{token}
 
 ## 9. 兼容策略和数据库需求
 
-需要新增幂等迁移 `database/migration/2026-07-13-teaching-phase8a-qr.sql`：
+需要新增幂等迁移 `database/migration/teaching-management-v1.sql`：
 
 - 为 `experiment_process_equipment` 增加可空 `usage_source VARCHAR(32) NULL`；新手动记录写 `manual`，扫码记录写 `qr`。不写 Token 快照。
 - 增加活动设备查询索引，例如 `(equipment_id,status,deleted)` 已存在于 Phase 1 的 `idx_process_equipment_equipment`，因此无需重复；可补充 `(process_id,user_id,equipment_id,status,deleted)` 以支持幂等查询。

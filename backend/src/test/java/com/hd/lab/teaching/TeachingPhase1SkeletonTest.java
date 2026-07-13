@@ -49,17 +49,17 @@ class TeachingPhase1SkeletonTest {
 
     @Test
     void migrationCreatesEveryPhaseOneTableWithLifecycleColumns() throws Exception {
-        Path migration = Path.of("..", "database", "migration", "2026-07-13-teaching-phase1.sql");
-        assertTrue(Files.exists(migration), "Phase 1 migration script should exist");
-        String sql = Files.readString(migration).toLowerCase();
+        Path migration = Path.of("..", "database", "migration", "teaching-management-v1.sql");
+        assertTrue(Files.exists(migration), "Consolidated teaching migration script should exist");
+        String sql = Files.readString(migration).toLowerCase().replace("`", "");
 
         for (String table : REQUIRED_TABLES) {
             assertTrue(sql.contains("create table if not exists " + table), "missing table " + table);
         }
-        assertTrue(count(sql, "id bigint primary key auto_increment") >= REQUIRED_TABLES.size());
+        assertTrue(count(sql, "id bigint(20) not null auto_increment") >= REQUIRED_TABLES.size());
         assertTrue(count(sql, "created_at datetime not null default current_timestamp") >= REQUIRED_TABLES.size());
         assertTrue(count(sql, "updated_at datetime not null default current_timestamp on update current_timestamp") >= REQUIRED_TABLES.size());
-        assertTrue(count(sql, "deleted tinyint not null default 0") >= REQUIRED_TABLES.size());
+        assertTrue(count(sql, "deleted tinyint(4) not null default '0'") >= REQUIRED_TABLES.size());
     }
 
     private long count(String value, String fragment) {

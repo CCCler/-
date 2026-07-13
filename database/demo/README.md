@@ -13,21 +13,11 @@
 目标数据库必须先具备平台基础结构。这里的“基础结构”就是已存在的用户、角色、权限、课程、实验室、设备和普通场地预约等平台表；本演示包不会重建这些表。
 
 1. 初始化基础系统表和基础数据，包括用户、角色、权限、实验室和设备；允许保留任务开始前已有的旧版 `experiment_task`、`experiment_submission`。
-2. 推荐直接执行 `database/schema/teaching-management-v1.sql`。该单文件会创建教学专属表，并通过条件 DDL 为旧教学表补齐最终字段和索引，执行效果覆盖以下 9 个教学增量迁移。
-3. 若部署系统要求保留逐阶段升级，则改为按下面的明确顺序执行 migration；不要在同一次部署中再重复执行基线：
-   1. `database/migration/2026-07-13-teaching-phase1.sql`
-   2. `database/migration/2026-07-13-teaching-phase3-task.sql`
-   3. `database/migration/2026-07-13-teaching-phase4-submission.sql`
-   4. `database/migration/2026-07-13-teaching-phase5-review.sql`
-   5. `database/migration/2026-07-13-teaching-phase6-reservation.sql`
-   6. `database/migration/2026-07-13-teaching-phase7-process.sql`
-   7. `database/migration/2026-07-13-teaching-phase7-5-convergence.sql`
-   8. `database/migration/2026-07-13-teaching-phase8a-qr.sql`
-   9. `database/migration/2026-07-13-teaching-phase10b-permission-alignment.sql`
-4. 确认四种标准角色已经获得教学权限。
-5. 最后人工执行 `database/demo/teaching-demo-data.sql`。
+2. 执行 `database/migration/teaching-management-v1.sql`。该单文件会创建教学专属表，并通过条件 DDL 为旧教学表补齐最终字段、索引和教学权限。
+3. 确认四种标准角色已经获得教学权限。
+4. 最后人工执行 `database/demo/teaching-demo-data.sql`。
 
-`database/schema/teaching-management-v1.sql` 面向“基础平台和旧教学表已经存在”的环境。最终 `CREATE TABLE IF NOT EXISTS` 负责缺失表，基于 `information_schema` 的条件 `ALTER TABLE` 和 `CREATE INDEX` 负责旧表补列、补索引；连续执行不会重复修改。
+`database/migration/teaching-management-v1.sql` 面向“基础平台和旧教学表已经存在”的环境。最终 `CREATE TABLE IF NOT EXISTS` 负责缺失表，基于 `information_schema` 的条件 `ALTER TABLE` 和 `CREATE INDEX` 负责旧表补列、补索引；连续执行不会重复修改。
 
 演示 SQL 必须保持在 `database/demo/` 并由人工执行，不能放入自动迁移目录。
 

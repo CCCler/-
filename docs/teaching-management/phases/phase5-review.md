@@ -6,7 +6,7 @@
 
 ## 2. 数据库变化
 
-迁移脚本：`database/migration/2026-07-13-teaching-phase5-review.sql`。
+迁移脚本：`database/migration/teaching-management-v1.sql`。
 
 - `experiment_task` 新增兼容字段 `total_score DECIMAL(5,2) NULL DEFAULT 100.00`，用于服务端校验得分上限；不改写旧任务。
 - 新增 `experiment_submission_review`：每次开始批阅新增记录，保存提交版本、批阅人、满分快照、得分、评价、批阅状态和完成时间。

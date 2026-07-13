@@ -4,7 +4,7 @@
 
 现有定义位于 `database/schema/init.sql` 的 `experiment_task`。`task_no`、`course_id`、`title`、`room_id`、`content`、`deadline`、`status` 和审计字段足以承载任务草稿及基本内容，但缺少状态动作时间和并发版本。
 
-迁移脚本 `database/migration/2026-07-13-teaching-phase3-task.sql` 仅新增以下兼容字段，不删除字段、不修改已有含义，也不更新旧数据：
+迁移脚本 `database/migration/teaching-management-v1.sql` 仅新增以下兼容字段，不删除字段、不修改已有含义，也不更新旧数据：
 
 | 字段 | 类型 | 用途 | 旧数据兼容 |
 |---|---|---|---|

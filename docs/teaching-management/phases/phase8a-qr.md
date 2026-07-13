@@ -125,7 +125,7 @@ Gateway 负责：
 
 ## 9. 数据库变化
 
-迁移：`database/migration/2026-07-13-teaching-phase8a-qr.sql`。
+迁移：`database/migration/teaching-management-v1.sql`。
 
 仅新增：
 
@@ -138,7 +138,7 @@ Gateway 负责：
 
 新增：
 
-- `database/migration/2026-07-13-teaching-phase8a-qr.sql`
+- `database/migration/teaching-management-v1.sql`
 - `backend/src/main/java/com/hd/lab/business/dto/EquipmentQrReference.java`
 - `backend/src/main/java/com/hd/lab/business/mapper/EquipmentQrResolverMapper.java`
 - `backend/src/main/java/com/hd/lab/business/service/EquipmentQrResolverGateway.java`

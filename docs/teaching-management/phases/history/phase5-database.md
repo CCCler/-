@@ -2,9 +2,9 @@
 
 ## 1. 现有能力检查
 
-`score_history` 已由 `database/migration/2026-07-13-teaching-phase1.sql` 创建，包含 `submission_id`、`task_id`、`student_id`、新旧分数、新旧评语、修改原因、成绩版本、修改人与修改时间，可直接承担每次成绩落库的历史留痕。本阶段不另建重复成绩历史表。
+`score_history` 已由 `database/migration/teaching-management-v1.sql` 创建，包含 `submission_id`、`task_id`、`student_id`、新旧分数、新旧评语、修改原因、成绩版本、修改人与修改时间，可直接承担每次成绩落库的历史留痕。本阶段不另建重复成绩历史表。
 
-现有 `experiment_task` 缺少满分，无法校验得分上限。迁移 `database/migration/2026-07-13-teaching-phase5-review.sql` 只新增兼容字段 `total_score DECIMAL(5,2) NULL DEFAULT 100.00`；旧任务按默认 100 分兼容，后续任务可显式设置满分。
+现有 `experiment_task` 缺少满分，无法校验得分上限。迁移 `database/migration/teaching-management-v1.sql` 只新增兼容字段 `total_score DECIMAL(5,2) NULL DEFAULT 100.00`；旧任务按默认 100 分兼容，后续任务可显式设置满分。
 
 ## 2. `experiment_submission_review`
 

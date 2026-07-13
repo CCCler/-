@@ -4,7 +4,7 @@
 
 现有表定义位于 `database/schema/init.sql`。`status`、`submitted_at`、`content` 和 `(task_id,student_id)` 唯一键可以继续作为当前提交快照，但原结构只能原地覆盖一份内容，无法表达版本号、迟交判断和退回信息。现有 `file_id` 只能关联单个文件，不能承载每个版本的多附件。
 
-迁移脚本 `database/migration/2026-07-13-teaching-phase4-submission.sql` 不删除或改写旧字段，只增加：
+迁移脚本 `database/migration/teaching-management-v1.sql` 不删除或改写旧字段，只增加：
 
 | 字段 | 类型 | 用途 | 兼容策略 |
 |---|---|---|---|

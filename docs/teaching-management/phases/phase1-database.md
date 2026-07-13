@@ -1,6 +1,6 @@
 # 教学管理 Phase 1 数据库迁移说明
 
-> 对应脚本：`database/migration/2026-07-13-teaching-phase1.sql`。本阶段只新增教学领域表和后端包骨架，不修改已有教学数据，不开发 API 或前端页面。
+> 对应脚本：`database/migration/teaching-management-v1.sql`。本阶段只新增教学领域表和后端包骨架，不修改已有教学数据，不开发 API 或前端页面。
 
 ## 1. 迁移范围
 

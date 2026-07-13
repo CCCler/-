@@ -2,7 +2,7 @@
 
 ## 1. 新增 `experiment_reservation`
 
-迁移脚本 `database/migration/2026-07-13-teaching-phase6-reservation.sql` 新增教学实验预约表，包含用户指定的 `id`、`reservation_no`、`task_id`、`teacher_id`、`room_id`、起止时间、学生人数、状态、申请原因、审批人、审批时间、审批意见、创建/更新时间和逻辑删除字段。
+迁移脚本 `database/migration/teaching-management-v1.sql` 新增教学实验预约表，包含用户指定的 `id`、`reservation_no`、`task_id`、`teacher_id`、`room_id`、起止时间、学生人数、状态、申请原因、审批人、审批时间、审批意见、创建/更新时间和逻辑删除字段。
 
 额外增加 `version`、`created_by`、`updated_by`，用于条件更新和审计。房间、教师和任务时间索引支持冲突检测；业务关系均为逻辑关联，不改变 `lab_room`、`lab_equipment`、课程或任务数据。
 

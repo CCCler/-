@@ -42,7 +42,7 @@
 
 ## 4. 数据库变化
 
-迁移文件：`database/migration/2026-07-13-teaching-phase7-5-convergence.sql`。
+迁移文件：`database/migration/teaching-management-v1.sql`。
 
 仅对 `experiment_reservation` 新增：
 
@@ -57,7 +57,7 @@
 
 ## 5. 新增文件
 
-- `database/migration/2026-07-13-teaching-phase7-5-convergence.sql`
+- `database/migration/teaching-management-v1.sql`
 - `backend/src/main/java/com/hd/lab/business/mapper/RoomAvailabilityMapper.java`
 - `backend/src/main/java/com/hd/lab/business/service/RoomAvailabilityGateway.java`
 - `backend/src/test/java/com/hd/lab/teaching/TeachingReservationConvergenceTest.java`
