@@ -541,6 +541,7 @@ async function openCreate() {
     return
   }
   resetForms()
+  createVisible.value = true
   if (moduleName.value === 'rooms' || moduleName.value === 'safety') {
     await loadRoomOptions()
     if (moduleName.value === 'rooms') {
@@ -549,7 +550,6 @@ async function openCreate() {
   } else if (moduleName.value === 'materials') {
     await loadMaterialOptions()
   }
-  createVisible.value = true
 }
 
 function openEquipmentAction(row: BusinessRecord) {
@@ -758,8 +758,9 @@ watch(moduleName, () => {
   globalActionScroll.left = 0
   globalActionScroll.max = 0
   actionViewports.clear()
-  reset()
-  search()
+  query.keyword = ''
+  query.status = ''
+  load(1)
 })
 
 load(1)

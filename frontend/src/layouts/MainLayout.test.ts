@@ -51,6 +51,8 @@ describe('MainLayout sidebar', () => {
           ElInput: { template: '<input class="el-input" />' },
           ElMenu: { template: '<nav class="el-menu"><slot /></nav>' },
           ElMenuItem: { props: ['index'], template: '<a class="el-menu-item"><slot /><slot name="title" /></a>' },
+          ElSubMenu: { props: ['index'], template: '<section class="el-sub-menu"><slot name="title" /><slot /></section>' },
+          AnimatedGlowingSearchBar: { template: '<input class="animated-search-bar" />' },
         },
       },
     })
@@ -67,5 +69,32 @@ describe('MainLayout sidebar', () => {
 
     expect(authState.logout).toHaveBeenCalledTimes(1)
     expect(routerPush).toHaveBeenCalledWith('/login')
+  })
+
+  it('shows the original flat monitoring menu without AI entries', () => {
+    const wrapper = mount(MainLayout, {
+      global: {
+        stubs: {
+          ElButton: { template: '<button><slot /></button>' },
+          ElIcon: { template: '<i><slot /></i>' },
+          ElInput: { template: '<input />' },
+          ElMenu: { template: '<nav><slot /></nav>' },
+          ElMenuItem: { props: ['index'], template: '<a><slot /><slot name="title" /></a>' },
+          ElSubMenu: { props: ['index'], template: '<section><slot name="title" /><slot /></section>' },
+          AnimatedGlowingSearchBar: { template: '<input class="animated-search-bar" />' },
+        },
+      },
+    })
+
+    const sidebarText = wrapper.find('[data-test="desktop-sidebar"]').text()
+    expect(sidebarText).toContain('运行监控')
+    expect(sidebarText).not.toContain('运行总览')
+    expect(sidebarText).toContain('告警管理')
+    expect(sidebarText).not.toContain('告警规则')
+    expect(sidebarText).toContain('运行报表')
+    expect(sidebarText).toContain('智能分析')
+    expect(sidebarText).not.toContain('AI助手')
+    expect(sidebarText).not.toContain('AI异常中心')
+    expect(sidebarText).not.toContain('故障预测')
   })
 })

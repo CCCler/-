@@ -1253,6 +1253,163 @@ select {
   background: var(--lab-green);
 }
 
+/* Shared list treatment for operation-monitoring pages, aligned with room booking tables. */
+.realtime-page .el-table,
+.monitor-content .el-table,
+.energy .el-table,
+.report .el-table,
+.analysis .el-table {
+  --el-table-bg-color: #ffffff;
+  --el-table-tr-bg-color: #ffffff;
+  --el-table-row-hover-bg-color: #eef7f4;
+  --el-table-current-row-bg-color: #e5f3ef;
+  --el-table-header-bg-color: #f4f7f6;
+  --el-table-header-text-color: var(--lab-ink-2);
+  --el-table-text-color: #334155;
+  --el-table-border-color: #dce5e2;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #dce5e2;
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(31, 72, 63, 0.06);
+}
+
+.realtime-page .el-table::before,
+.monitor-content .el-table::before,
+.energy .el-table::before,
+.report .el-table::before,
+.analysis .el-table::before {
+  display: none;
+}
+
+.realtime-page .el-table th.el-table__cell,
+.monitor-content .el-table th.el-table__cell,
+.energy .el-table th.el-table__cell,
+.report .el-table th.el-table__cell,
+.analysis .el-table th.el-table__cell {
+  height: 48px;
+  padding: 0;
+  border-bottom: 1px solid #d6e1de;
+  background: linear-gradient(180deg, #f8faf9, #eef3f1);
+  color: var(--lab-ink-2);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.realtime-page .el-table td.el-table__cell,
+.monitor-content .el-table td.el-table__cell,
+.energy .el-table td.el-table__cell,
+.report .el-table td.el-table__cell,
+.analysis .el-table td.el-table__cell {
+  min-height: 52px;
+  padding: 11px 0;
+  border-bottom-color: #e7eeec;
+  transition: background-color 0.16s ease;
+}
+
+.realtime-page .el-table .cell,
+.monitor-content .el-table .cell,
+.energy .el-table .cell,
+.report .el-table .cell,
+.analysis .el-table .cell {
+  padding: 0 16px;
+  line-height: 1.55;
+}
+
+.realtime-page .el-table__row:nth-child(even) td.el-table__cell,
+.monitor-content .el-table__row:nth-child(even) td.el-table__cell,
+.energy .el-table__row:nth-child(even) td.el-table__cell,
+.report .el-table__row:nth-child(even) td.el-table__cell,
+.analysis .el-table__row:nth-child(even) td.el-table__cell {
+  background: #fbfcfc;
+}
+
+.realtime-page .el-table__row:hover td.el-table__cell,
+.monitor-content .el-table__row:hover td.el-table__cell,
+.energy .el-table__row:hover td.el-table__cell,
+.report .el-table__row:hover td.el-table__cell,
+.analysis .el-table__row:hover td.el-table__cell {
+  background: #eef7f4 !important;
+}
+
+.realtime-page .el-table .el-button,
+.monitor-content .el-table .el-button,
+.energy .el-table .el-button,
+.report .el-table .el-button,
+.analysis .el-table .el-button {
+  margin-left: 0;
+  border-radius: 6px;
+  font-weight: 700;
+}
+
+.realtime-page .el-table .el-button + .el-button,
+.monitor-content .el-table .el-button + .el-button,
+.energy .el-table .el-button + .el-button,
+.report .el-table .el-button + .el-button,
+.analysis .el-table .el-button + .el-button {
+  margin-left: 7px;
+}
+
+.realtime-page .el-table .el-tag,
+.monitor-content .el-table .el-tag,
+.energy .el-table .el-tag,
+.report .el-table .el-tag,
+.analysis .el-table .el-tag {
+  border-radius: 999px;
+  padding-inline: 10px;
+  font-weight: 700;
+}
+
+.realtime-page .el-table__empty-block,
+.monitor-content .el-table__empty-block,
+.energy .el-table__empty-block,
+.report .el-table__empty-block,
+.analysis .el-table__empty-block {
+  min-height: 150px;
+  background: #ffffff;
+}
+
+.realtime-page .el-table__empty-text,
+.monitor-content .el-table__empty-text,
+.energy .el-table__empty-text,
+.report .el-table__empty-text,
+.analysis .el-table__empty-text {
+  color: var(--lab-muted);
+  font-weight: 700;
+}
+
+.energy > h3,
+.report > h3,
+.analysis > h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 24px 0 12px;
+  color: inherit;
+  font-size: 16px;
+}
+
+.energy > h3::before,
+.report > h3::before,
+.analysis > h3::before {
+  content: '';
+  width: 4px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--lab-green);
+}
+
+@media (max-width: 760px) {
+  .realtime-page .el-table .cell,
+  .monitor-content .el-table .cell,
+  .energy .el-table .cell,
+  .report .el-table .cell,
+  .analysis .el-table .cell {
+    padding: 0 11px;
+  }
+}
+
 .lab-glass-select {
   --lab-glass-select-bg: rgba(255, 255, 255, 0.78);
   --lab-glass-select-bg-hover: rgba(255, 255, 255, 0.94);
@@ -1484,6 +1641,35 @@ select {
   border: 1px solid var(--lab-monitor-line);
   border-radius: 8px;
   padding: 20px;
+}
+
+/* Light table surfaces for monitoring work pages; the standalone monitoring screen keeps its dark theme. */
+.realtime-page #environment,
+.realtime-page #devices,
+.realtime-page #trends .panel,
+.realtime-page #efficiency,
+.realtime-page #abnormal,
+.monitor-content,
+.energy.table-card,
+.report,
+.analysis {
+  background: #ffffff;
+  color: var(--lab-ink);
+  border-color: #dce5e2;
+  box-shadow: 0 8px 24px rgba(31, 72, 63, 0.06);
+}
+
+.realtime-page #environment h2,
+.realtime-page #devices h2,
+.realtime-page #trends h2,
+.realtime-page #efficiency h2,
+.realtime-page #abnormal h2,
+.monitor-content h2,
+.monitor-content h3,
+.energy.table-card h3,
+.report h3,
+.analysis h3 {
+  color: var(--lab-ink);
 }
 
 .dashboard-live {

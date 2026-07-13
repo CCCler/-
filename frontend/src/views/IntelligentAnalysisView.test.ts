@@ -1,0 +1,6 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import IntelligentAnalysisView from './IntelligentAnalysisView.vue'
+const api=vi.hoisted(()=>({deviceRisks:vi.fn(),environmentPrediction:vi.fn(),energyPrediction:vi.fn(),recommendations:vi.fn()}))
+vi.mock('../api/monitor',()=>({monitorApi:api}))
+describe('IntelligentAnalysisView',()=>{it('loads risk, prediction, and recommendation data from monitor APIs',async()=>{api.deviceRisks.mockResolvedValue([{name:'Centrifuge',risk_score:65,risk_level:'HIGH',risk_reason:'告警'}]);api.environmentPrediction.mockResolvedValue([]);api.energyPrediction.mockResolvedValue([]);api.recommendations.mockResolvedValue([{problem:'夜间耗能',suggestion:'检查待机设备'}]);const wrapper=mount(IntelligentAnalysisView,{global:{stubs:{'el-table':{template:'<div><slot /></div>'},'el-table-column':true,'el-button':true}}});await flushPromises();expect(api.deviceRisks).toHaveBeenCalled();expect(api.environmentPrediction).toHaveBeenCalledWith({horizonHours:24});expect(api.energyPrediction).toHaveBeenCalledWith({energyType:'ELECTRICITY',horizonDays:7});expect(api.recommendations).toHaveBeenCalled();expect(wrapper.text()).toContain('智能分析')})})
