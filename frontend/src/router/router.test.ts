@@ -37,4 +37,25 @@ describe('router guard', () => {
 
     expect(router.currentRoute.value.path).toBe('/system')
   }, 10000)
+
+  it('registers all Phase 9A teaching routes', () => {
+    const paths = router.getRoutes().map((route) => route.path)
+
+    expect(paths).toEqual(expect.arrayContaining([
+      '/teaching/tasks',
+      '/teaching/tasks/:id',
+      '/teaching/submissions',
+      '/teaching/reviews/:id',
+      '/teaching/reservations',
+      '/teaching/process/:id',
+      '/teaching/dashboard',
+      '/teaching/analytics',
+    ]))
+  })
+
+  it('routes the teaching module entry to the new dashboard', () => {
+    const teachingEntry = router.getRoutes().find((route) => route.path === '/teaching')
+
+    expect(teachingEntry?.redirect).toBe('/teaching/dashboard')
+  })
 })

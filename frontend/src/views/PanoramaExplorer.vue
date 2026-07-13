@@ -1,20 +1,26 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import * as THREE from 'three'
 import { gsap } from 'gsap'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { equipmentApi, extensionApi } from '../api/modules'
+import { teachingApi } from '../api/teaching'
 import type { PanoramaHotspot, PanoramaScene } from '../types/api'
+import type { PanoramaEquipmentContext, TeachingProcessBrief } from '../types/teaching'
+import { useAuthStore } from '../stores/auth'
+import PermissionButton from '../components/PermissionButton.vue'
 import { calculateFallbackFocus, calculateObjectFocus, parseHotspotPosition } from './panoramaCameraFocus'
 import { labModelUrl } from './panoramaModels'
 
 type SceneDetail = PanoramaScene & { hotspots: PanoramaHotspot[] }
 
 const router = useRouter()
+const route = useRoute()
+const auth = useAuthStore()
 const scenes = ref<PanoramaScene[]>([])
 const selectedSceneId = ref<number>()
 const sceneDetail = ref<SceneDetail>()
@@ -26,6 +32,12 @@ const canvasHost = ref<HTMLElement>()
 const qrcodeVisible = ref(false)
 const qrcodeLoading = ref(false)
 const qrcodeImageUrl = ref('')
+const teachingProcess = ref<TeachingProcessBrief>()
+const teachingContext = ref<PanoramaEquipmentContext>()
+const teachingError = ref('')
+const processLoading = ref(false)
+const contextLoadingEquipmentId = ref<number>()
+const actionLoadingEquipmentId = ref<number>()
 
 let threeScene: THREE.Scene | null = null
 let camera: THREE.PerspectiveCamera | null = null
@@ -42,6 +54,25 @@ const modelCache = new Map<string, Promise<THREE.Object3D>>()
 const selectedScene = computed(() => scenes.value.find((item) => item.id === selectedSceneId.value))
 const sceneHotspots = computed(() => sceneDetail.value?.hotspots ?? [])
 const hotspotCount = computed(() => sceneDetail.value?.hotspots.length ?? 0)
+const processId = computed(() => queryNumber(route.query.processId))
+const taskId = computed(() => queryNumber(route.query.taskId))
+const teachingMode = computed(() => processId.value !== undefined)
+const selectedEquipmentId = computed(() => selectedHotspot.value?.targetType === 'equipment' ? selectedHotspot.value.targetId : undefined)
+const sceneMismatch = computed(() => Boolean(teachingProcess.value?.roomId && sceneDetail.value?.roomId && teachingProcess.value.roomId !== sceneDetail.value.roomId))
+const processDeniedReason = computed(() => {
+  if (sceneMismatch.value) return '当前实验过程不属于该实验室，无法操作设备。'
+  if (teachingProcess.value && teachingProcess.value.status !== 'running') return '当前实验过程不是进行中状态，无法操作设备。'
+  return teachingError.value || teachingContext.value?.deniedReason || ''
+})
+const operationPermission = computed(() => auth.user?.userType === 'student' ? 'teaching:process:start' : 'teaching:process:manage')
+const isProxyOperation = computed(() => Boolean(teachingProcess.value && auth.user && teachingProcess.value.studentId !== auth.user.id))
+const canRenderEquipmentCommands = computed(() => auth.user?.userType !== 'manager' && auth.can(operationPermission.value))
+
+function queryNumber(value: unknown) {
+  const raw = Array.isArray(value) ? value[0] : value
+  const parsed = typeof raw === 'string' ? Number(raw) : NaN
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+}
 
 async function loadScenes() {
   loading.value = true
@@ -66,6 +97,7 @@ async function loadScene(id: number) {
     selectedHotspotId.value = selectedHotspot.value?.id
     await nextTick()
     await rebuildLabScene()
+    if (teachingProcess.value) await loadTeachingEquipmentContext()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载场景详情失败')
   } finally {
@@ -145,6 +177,65 @@ function selectHotspot(hotspot: PanoramaHotspot) {
   selectedHotspot.value = hotspot
   selectedHotspotId.value = hotspot.id
   focusHotspot(hotspot)
+  void loadTeachingEquipmentContext()
+}
+
+async function loadTeachingProcess() {
+  if (!processId.value) return
+  processLoading.value = true
+  teachingError.value = ''
+  try {
+    teachingProcess.value = await teachingApi.getProcessDetail(processId.value)
+    await loadTeachingEquipmentContext()
+  } catch (error) {
+    teachingError.value = error instanceof Error ? error.message : '实验过程加载失败'
+    ElMessage.error(teachingError.value)
+  } finally {
+    processLoading.value = false
+  }
+}
+
+async function loadTeachingEquipmentContext() {
+  const equipmentId = selectedEquipmentId.value
+  if (!teachingMode.value || !processId.value || !equipmentId || !sceneDetail.value?.id || !teachingProcess.value) {
+    teachingContext.value = undefined
+    return
+  }
+  if (sceneMismatch.value || teachingProcess.value.status !== 'running') {
+    teachingContext.value = undefined
+    return
+  }
+  contextLoadingEquipmentId.value = equipmentId
+  teachingError.value = ''
+  try {
+    const context = await teachingApi.getPanoramaEquipmentContext(processId.value, equipmentId, sceneDetail.value.id)
+    if (selectedEquipmentId.value === equipmentId) teachingContext.value = context
+  } catch (error) {
+    if (selectedEquipmentId.value === equipmentId) {
+      teachingContext.value = undefined
+      teachingError.value = error instanceof Error ? error.message : '教学设备上下文加载失败'
+      ElMessage.error(teachingError.value)
+    }
+  } finally {
+    if (contextLoadingEquipmentId.value === equipmentId) contextLoadingEquipmentId.value = undefined
+  }
+}
+
+async function operatePanoramaEquipment(action: 'start' | 'end') {
+  const equipmentId = selectedEquipmentId.value
+  if (!processId.value || !equipmentId || !sceneDetail.value?.id || actionLoadingEquipmentId.value === equipmentId) return
+  actionLoadingEquipmentId.value = equipmentId
+  try {
+    if (action === 'start') await teachingApi.startPanoramaEquipment(processId.value, equipmentId, sceneDetail.value.id)
+    else await teachingApi.endPanoramaEquipment(processId.value, equipmentId, sceneDetail.value.id)
+    ElMessage.success(action === 'start' ? '设备使用已开始' : '设备使用已结束')
+    await loadTeachingEquipmentContext()
+  } catch (error) {
+    teachingError.value = error instanceof Error ? error.message : '教学设备操作失败'
+    ElMessage.error(teachingError.value)
+  } finally {
+    actionLoadingEquipmentId.value = undefined
+  }
 }
 
 // QR generation stays in the equipment module; panorama only displays its existing PNG response.
@@ -167,6 +258,11 @@ async function openEquipmentQrcode() {
   } finally {
     qrcodeLoading.value = false
   }
+}
+
+function openEquipmentDetail() {
+  const equipmentId = selectedEquipmentId.value
+  if (equipmentId) router.push({ path: '/equipment', query: { equipmentId: String(equipmentId) } })
 }
 
 function selectHotspotById(id: number | string) {
@@ -274,6 +370,7 @@ onMounted(async () => {
   await nextTick()
   initThree()
   await loadScenes()
+  if (teachingMode.value) await loadTeachingProcess()
 })
 
 onBeforeUnmount(() => {
@@ -318,6 +415,15 @@ onBeforeUnmount(() => {
       <div ref="canvasHost" class="panorama-canvas" data-test="panorama-canvas"></div>
 
       <aside class="panorama-panel">
+        <div v-if="teachingMode" class="teaching-process-context" data-test="teaching-process-context">
+          <p class="panel-label">教学实验模式</p>
+          <strong>{{ teachingProcess?.taskTitle ?? `实验过程 #${processId}` }}</strong>
+          <span>{{ teachingProcess?.studentName ?? '-' }} · {{ teachingProcess?.roomName ?? '-' }}</span>
+          <span>过程状态：{{ teachingProcess?.status ?? (processLoading ? '加载中' : '-') }}</span>
+          <span v-if="taskId">任务上下文：#{{ taskId }}</span>
+          <el-tag v-if="isProxyOperation" type="warning">教师/管理员代操作</el-tag>
+          <el-alert v-if="processDeniedReason" :title="processDeniedReason" type="warning" :closable="false" show-icon />
+        </div>
         <div>
           <p class="panel-label">当前场景</p>
           <h2>{{ sceneDetail?.sceneName ?? '-' }}</h2>
@@ -368,7 +474,44 @@ onBeforeUnmount(() => {
               <dt>设备 ID</dt>
               <dd>{{ selectedHotspot.targetId }}</dd>
             </div>
+            <div v-if="teachingMode && selectedEquipmentId">
+              <dt>教学使用状态</dt>
+              <dd>{{ teachingContext?.usageStatus ?? '未使用' }}</dd>
+            </div>
+            <div v-if="teachingMode && teachingContext?.usageSource">
+              <dt>登记来源</dt>
+              <dd>{{ teachingContext.usageSource }}</dd>
+            </div>
           </dl>
+          <p v-if="teachingMode && processDeniedReason" class="teaching-denied" data-test="teaching-denied-reason">{{ processDeniedReason }}</p>
+          <div v-if="teachingMode && selectedEquipmentId && canRenderEquipmentCommands" class="teaching-equipment-actions">
+            <PermissionButton
+              v-if="!teachingContext?.canEnd"
+              :permission="operationPermission"
+              data-test="teaching-equipment-start"
+              type="success"
+              :loading="actionLoadingEquipmentId === selectedEquipmentId"
+              :disabled="!teachingContext?.canStart || Boolean(processDeniedReason) || contextLoadingEquipmentId === selectedEquipmentId"
+              @click="operatePanoramaEquipment('start')"
+            >开始使用</PermissionButton>
+            <PermissionButton
+              v-if="teachingContext?.canEnd"
+              :permission="operationPermission"
+              data-test="teaching-equipment-end"
+              type="warning"
+              :loading="actionLoadingEquipmentId === selectedEquipmentId"
+              :disabled="Boolean(processDeniedReason)"
+              @click="operatePanoramaEquipment('end')"
+            >结束使用</PermissionButton>
+          </div>
+          <el-button
+            v-if="selectedEquipmentId"
+            class="device-detail-button"
+            data-test="hotspot-detail-button"
+            @click="openEquipmentDetail"
+          >
+            查看设备详情
+          </el-button>
           <el-button
             v-if="selectedHotspot.targetId && selectedHotspot.equipmentQrcodeUrl"
             class="device-qrcode-button"
@@ -531,6 +674,46 @@ onBeforeUnmount(() => {
 .device-qrcode-button {
   width: 100%;
   margin-top: 16px;
+}
+
+.device-detail-button {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.device-detail-button + .device-qrcode-button {
+  margin-left: 0;
+  margin-top: 8px;
+}
+
+.teaching-process-context {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--el-color-primary-light-7);
+  border-radius: 8px;
+  background: var(--el-color-primary-light-9);
+}
+
+.teaching-process-context span {
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+}
+
+.teaching-equipment-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.teaching-equipment-actions :deep(.el-button) {
+  width: 100%;
+}
+
+.teaching-denied {
+  margin-top: 12px !important;
+  color: var(--el-color-warning-light-3) !important;
+  font-size: 12px;
 }
 
 .hotspot-qrcode-panel {

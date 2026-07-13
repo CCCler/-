@@ -480,6 +480,7 @@ export interface PanoramaScene {
   resourceType: string
   visibility: '公开' | '内部'
   coverUrl?: string
+  roomId?: number
   roomName?: string
   location?: string
   status: string

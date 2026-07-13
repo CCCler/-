@@ -7,7 +7,7 @@ const missingRouteComponent = defineComponent({
   setup: () => () => h('div'),
 })
 
-const viewModules = import.meta.glob('../views/*.vue')
+const viewModules = import.meta.glob('../views/**/*.vue')
 const layoutModules = import.meta.glob('../layouts/*.vue')
 
 function lazyView(path: string): () => Promise<RouteComponent> {
@@ -35,7 +35,15 @@ export const routes: RouteRecordRaw[] = [
       { path: 'rooms', component: lazyView('../views/BusinessListView.vue'), meta: { title: '场地预约', module: 'rooms', permission: 'room:view' } },
       { path: 'iot', component: lazyView('../views/IotView.vue'), meta: { title: '环境监测', permission: 'iot:view' } },
       { path: 'safety', component: lazyView('../views/BusinessListView.vue'), meta: { title: '安全管理', module: 'safety', permission: 'safety:view' } },
-      { path: 'teaching', component: lazyView('../views/TeachingView.vue'), meta: { title: '教学管理', permission: 'teaching:view' } },
+      { path: 'teaching', redirect: '/teaching/dashboard', meta: { title: '教学管理', permission: 'teaching:view' } },
+      { path: 'teaching/dashboard', component: lazyView('../views/teaching/TeachingDashboardView.vue'), meta: { title: '教学总览', permission: 'teaching:statistics:view' } },
+      { path: 'teaching/analytics', component: lazyView('../views/teaching/TeachingAnalyticsView.vue'), meta: { title: '教学数据分析', permission: 'teaching:statistics:view' } },
+      { path: 'teaching/tasks', component: lazyView('../views/teaching/TeachingTaskManagementView.vue'), meta: { title: '实验任务管理', permissions: ['teaching:task:view', 'teaching:view', 'room:view'] } },
+      { path: 'teaching/tasks/:id', component: lazyView('../views/teaching/TeachingTaskDetailView.vue'), meta: { title: '实验任务详情', permissions: ['teaching:task:view', 'teaching:view', 'room:view'] } },
+      { path: 'teaching/submissions', component: lazyView('../views/teaching/TeachingSubmissionManagementView.vue'), meta: { title: '实验报告提交', permissions: ['teaching:submission:submit', 'teaching:submission:view'] } },
+      { path: 'teaching/reviews/:id', component: lazyView('../views/teaching/TeachingReviewView.vue'), meta: { title: '教师批阅', permissions: ['teaching:review:view', 'teaching:review:manage'] } },
+      { path: 'teaching/reservations', component: lazyView('../views/teaching/TeachingReservationView.vue'), meta: { title: '实验预约排课', permissions: ['teaching:reservation:view', 'teaching:reservation:create', 'teaching:reservation:approve'] } },
+      { path: 'teaching/process/:id', component: lazyView('../views/teaching/TeachingProcessView.vue'), meta: { title: '实验过程记录', permissions: ['teaching:process:view', 'teaching:process:start', 'teaching:process:manage'] } },
       { path: 'materials', component: lazyView('../views/BusinessListView.vue'), meta: { title: '耗材药剂', module: 'materials', permission: 'material:view' } },
       { path: 'efficiency', component: lazyView('../views/EfficiencyView.vue'), meta: { title: '效能管理', permission: 'efficiency:view' } },
       { path: 'monitor', component: lazyView('../views/MonitorCenterView.vue'), meta: { title: '运维监控中心', permission: 'system:monitor:view' } },
@@ -63,6 +71,10 @@ router.beforeEach(async (to) => {
   }
   const permission = to.meta.permission as string | undefined
   if (permission && !auth.can(permission)) {
+    return { path: '/dashboard' }
+  }
+  const permissions = to.meta.permissions as string[] | undefined
+  if (permissions?.length && !permissions.some((item) => auth.can(item))) {
     return { path: '/dashboard' }
   }
   return true

@@ -38,7 +38,11 @@ const menuCatalog: MenuItem[] = [
   { path: '/iot', title: '环境监测', icon: 'Monitor', permission: 'iot:view' },
   { path: '/efficiency', title: '效能管理', icon: 'TrendCharts', permission: 'efficiency:view' },
   { path: '/monitor', title: '运维监控中心', icon: 'Odometer', permission: 'system:monitor:view' },
-  { path: '/teaching', title: '教学管理', icon: 'Reading', permission: 'teaching:view' },
+  { path: '/teaching/dashboard', title: '教学总览', icon: 'DataAnalysis', permission: 'teaching:statistics:view' },
+  { path: '/teaching/tasks', title: '实验任务管理', icon: 'List', permission: 'teaching:task:view' },
+  { path: '/teaching/submissions', title: '实验报告提交', icon: 'Document', permission: 'teaching:submission:view' },
+  { path: '/teaching/reservations', title: '实验预约排课', icon: 'Calendar', permission: 'teaching:reservation:view' },
+  { path: '/teaching/analytics', title: '教学数据分析', icon: 'TrendCharts', permission: 'teaching:statistics:view' },
   { path: '/extensions', title: '扩展模块', icon: 'Connection' },
   { path: '/extensions/panorama', title: '3D 全景展示', icon: 'View' },
   { path: '/system', title: '系统管理', icon: 'Setting', permission: 'system:view' },
@@ -54,7 +58,18 @@ const navGroups = computed(() => {
   const groups = [
     { name: '核心业务', paths: ['/dashboard', '/equipment', '/rooms', '/safety', '/materials'] },
     { name: '运行监控', paths: ['/iot', '/efficiency', '/monitor'] },
-    { name: '教学科研', paths: ['/teaching', '/extensions', '/extensions/panorama'] },
+    {
+      name: '教学科研',
+      paths: [
+        '/teaching/dashboard',
+        '/teaching/tasks',
+        '/teaching/submissions',
+        '/teaching/reservations',
+        '/teaching/analytics',
+        '/extensions',
+        '/extensions/panorama',
+      ],
+    },
     { name: '系统管理', paths: ['/system', '/audit'] },
   ]
 

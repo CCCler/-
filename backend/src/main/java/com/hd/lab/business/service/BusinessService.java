@@ -38,11 +38,13 @@ public class BusinessService {
     private static final DateTimeFormatter NO_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     private final BusinessMapper businessMapper;
+    private final RoomAvailabilityGateway roomAvailabilityGateway;
     private final String frontendBaseUrl;
 
-    public BusinessService(BusinessMapper businessMapper,
+    public BusinessService(BusinessMapper businessMapper, RoomAvailabilityGateway roomAvailabilityGateway,
                            @Value("${app.qrcode.frontend-base-url:http://localhost:5173}") String frontendBaseUrl) {
         this.businessMapper = businessMapper;
+        this.roomAvailabilityGateway = roomAvailabilityGateway;
         this.frontendBaseUrl = frontendBaseUrl;
     }
 
@@ -135,9 +137,7 @@ public class BusinessService {
     public Map<String, Object> createReservation(ReservationRequest request, Long applicantId) {
         validateTimeRange(request.getStartTime(), request.getEndTime());
         ensureRoomExists(request.getRoomId());
-        if (businessMapper.countReservationConflict(request.getRoomId(), request.getStartTime(), request.getEndTime()) > 0) {
-            throw badRequest("room reservation time conflicts with existing records");
-        }
+        roomAvailabilityGateway.assertAvailableForOrdinary(request.getRoomId(), request.getStartTime(), request.getEndTime());
         String reservationNo = nextNo("RR");
         businessMapper.insertReservation(reservationNo, request, applicantId);
         return Map.of("reservationNo", reservationNo, "status", "pending");

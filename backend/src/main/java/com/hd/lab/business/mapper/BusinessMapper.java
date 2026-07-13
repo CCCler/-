@@ -315,7 +315,9 @@ public interface BusinessMapper {
 
     @Select("""
         SELECT e.id,
+               e.id AS equipmentId,
                e.name,
+               e.name AS equipmentName,
                e.asset_no AS assetNo,
                e.equipment_type AS type,
                e.equipment_type AS equipmentType,
@@ -336,6 +338,7 @@ public interface BusinessMapper {
                END AS status,
                u.real_name AS manager,
                u.real_name AS owner,
+               e.room_id AS roomId,
                e.qrcode_url AS qrUrl,
                e.qr_image AS qrImage,
                NULL AS image,

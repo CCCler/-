@@ -36,6 +36,7 @@ public interface MemberBExtensionMapper {
                CASE ps.visibility WHEN 'public' THEN '公开' ELSE '内部' END AS visibility,
                ps.resource_url AS coverUrl,
                ps.status,
+               ps.room_id AS roomId,
                lr.name AS roomName,
                lr.location
         FROM panorama_scene ps

@@ -1,11 +1,27 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PanoramaExplorer from './PanoramaExplorer.vue'
+import { useAuthStore } from '../stores/auth'
 
 const apiMocks = vi.hoisted(() => ({
   panoramas: vi.fn(),
   panoramaScene: vi.fn(),
   generateQRCode: vi.fn(),
+  getProcessDetail: vi.fn(),
+  getPanoramaEquipmentContext: vi.fn(),
+  startPanoramaEquipment: vi.fn(),
+  endPanoramaEquipment: vi.fn(),
+}))
+
+const routeMocks = vi.hoisted(() => ({
+  query: {} as Record<string, string>,
+  push: vi.fn(),
+}))
+
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ query: routeMocks.query }),
+  useRouter: () => ({ push: routeMocks.push }),
 }))
 
 const gltfLoaderMocks = vi.hoisted(() => ({
@@ -59,6 +75,15 @@ vi.mock('../api/modules', () => ({
   extensionApi: apiMocks,
   equipmentApi: {
     generateQRCode: apiMocks.generateQRCode,
+  },
+}))
+
+vi.mock('../api/teaching', () => ({
+  teachingApi: {
+    getProcessDetail: apiMocks.getProcessDetail,
+    getPanoramaEquipmentContext: apiMocks.getPanoramaEquipmentContext,
+    startPanoramaEquipment: apiMocks.startPanoramaEquipment,
+    endPanoramaEquipment: apiMocks.endPanoramaEquipment,
   },
 }))
 
@@ -177,6 +202,11 @@ vi.mock('three', () => {
 describe('PanoramaExplorer', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    auth.permissions = ['teaching:process:view', 'teaching:process:start']
+    auth.roles = ['ROLE_STUDENT']
+    auth.user = { id: 8, username: 'student', realName: '学生甲', userType: 'student', dept: '化学系', status: 'enabled' }
     Object.defineProperty(URL, 'revokeObjectURL', {
       configurable: true,
       value: qrcodeMocks.revokeObjectURL,
@@ -211,7 +241,8 @@ describe('PanoramaExplorer', () => {
       id: 1,
       sceneNo: 'PANO-2026-001',
       sceneName: 'A301 lab scene',
-      coverUrl: '/models/hemical_laboratory.glb',
+        coverUrl: '/models/hemical_laboratory.glb',
+      roomId: 1,
       roomName: 'A301',
       location: 'teaching building',
       hotspots: [
@@ -252,6 +283,179 @@ describe('PanoramaExplorer', () => {
     })
     gltfLoaderMocks.loadAsync.mockImplementation(async () => ({ scene: createModelScene() }))
     apiMocks.generateQRCode.mockResolvedValue('blob:panorama-qrcode')
+    apiMocks.getProcessDetail.mockResolvedValue({
+      id: 123,
+      processNo: 'PROC-123',
+      taskId: 45,
+      taskTitle: '化学实验',
+      studentId: 8,
+      studentName: '学生甲',
+      roomId: 1,
+      roomName: 'A301',
+      status: 'running',
+    })
+    apiMocks.getPanoramaEquipmentContext.mockResolvedValue({
+      processId: 123,
+      equipmentId: 25,
+      assetNo: 'EQ-LAB-FH-001',
+      equipmentName: '化学通风柜01',
+      equipmentType: 'chemical-fume-hood',
+      equipmentStatus: 'available',
+      equipmentRoomId: 1,
+      processRoomId: 1,
+      allowed: true,
+      canStart: true,
+      canEnd: false,
+    })
+    apiMocks.startPanoramaEquipment.mockResolvedValue({ activeUsageId: 99, usageStatus: 'in_use', canStart: false, canEnd: true, allowed: true })
+    apiMocks.endPanoramaEquipment.mockResolvedValue({ activeUsageId: 99, usageStatus: 'completed', canStart: false, canEnd: false, allowed: true })
+    routeMocks.query = {}
+  })
+
+  it('keeps teaching controls hidden in normal panorama mode', async () => {
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="teaching-equipment-start"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="teaching-equipment-end"]').exists()).toBe(false)
+  })
+
+  it('enters teaching mode when a processId query is present', async () => {
+    routeMocks.query = { processId: '123', taskId: '45' }
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="teaching-process-context"]').text()).toContain('教学实验模式')
+    expect(wrapper.find('[data-test="teaching-equipment-start"]').exists()).toBe(true)
+    expect(apiMocks.getProcessDetail).toHaveBeenCalledWith(123)
+    expect(apiMocks.getPanoramaEquipmentContext).toHaveBeenCalledWith(123, 25, 1)
+  })
+
+  it('does not load teaching equipment context for a non-equipment hotspot', async () => {
+    routeMocks.query = { processId: '123' }
+    apiMocks.panoramaScene.mockResolvedValue({
+      id: 1, sceneNo: 'PANO-1', sceneName: 'A301', roomId: 1,
+      hotspots: [{ id: 90, sceneNo: 'PANO-1', name: '安全出口', targetType: 'safety', description: '出口' }],
+    })
+    mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(apiMocks.getPanoramaEquipmentContext).not.toHaveBeenCalled()
+  })
+
+  it('disables teaching operations when the process room differs from the scene room', async () => {
+    routeMocks.query = { processId: '123' }
+    apiMocks.getProcessDetail.mockResolvedValue({ id: 123, taskId: 45, roomId: 2, roomName: 'B201', status: 'running' })
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('当前实验过程不属于该实验室，无法操作设备。')
+    expect(wrapper.get('[data-test="teaching-equipment-start"]').attributes('disabled')).toBe('true')
+  })
+
+  it('shows end instead of start when the current equipment is in use', async () => {
+    routeMocks.query = { processId: '123' }
+    apiMocks.getPanoramaEquipmentContext.mockResolvedValue({
+      processId: 123, equipmentId: 25, allowed: true, activeUsageId: 99,
+      usageStatus: 'in_use', usageSource: 'panorama', canStart: false, canEnd: true,
+    })
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="teaching-equipment-start"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="teaching-equipment-end"]').exists()).toBe(true)
+  })
+
+  it('starts panorama equipment and refreshes only the selected context', async () => {
+    routeMocks.query = { processId: '123' }
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+    const sceneCalls = apiMocks.panoramaScene.mock.calls.length
+    const modelCalls = gltfLoaderMocks.loadAsync.mock.calls.length
+
+    await wrapper.get('[data-test="teaching-equipment-start"]').trigger('click')
+    await flushPromises()
+
+    expect(apiMocks.startPanoramaEquipment).toHaveBeenCalledWith(123, 25, 1)
+    expect(apiMocks.getPanoramaEquipmentContext).toHaveBeenCalledTimes(2)
+    expect(apiMocks.panoramaScene).toHaveBeenCalledTimes(sceneCalls)
+    expect(gltfLoaderMocks.loadAsync).toHaveBeenCalledTimes(modelCalls)
+  })
+
+  it('ends panorama equipment through the teaching API', async () => {
+    routeMocks.query = { processId: '123' }
+    apiMocks.getPanoramaEquipmentContext.mockResolvedValue({ processId: 123, equipmentId: 25, allowed: true, activeUsageId: 99, usageStatus: 'in_use', canStart: false, canEnd: true })
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    await wrapper.get('[data-test="teaching-equipment-end"]').trigger('click')
+    await flushPromises()
+
+    expect(apiMocks.endPanoramaEquipment).toHaveBeenCalledWith(123, 25, 1)
+  })
+
+  it('prevents duplicate clicks while the selected equipment request is pending', async () => {
+    routeMocks.query = { processId: '123' }
+    let resolve!: (value: unknown) => void
+    apiMocks.startPanoramaEquipment.mockImplementation(() => new Promise((done) => { resolve = done }))
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    const button = wrapper.get('[data-test="teaching-equipment-start"]')
+    await button.trigger('click')
+    await button.trigger('click')
+    expect(apiMocks.startPanoramaEquipment).toHaveBeenCalledTimes(1)
+    resolve({ allowed: true })
+    await flushPromises()
+  })
+
+  it('shows a denied reason returned by the teaching backend', async () => {
+    routeMocks.query = { processId: '123' }
+    apiMocks.getPanoramaEquipmentContext.mockResolvedValue({
+      processId: 123, equipmentId: 25, allowed: false, deniedReason: '设备不在当前教学预约的分配范围内', canStart: false, canEnd: false,
+    })
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('设备不在当前教学预约的分配范围内')
+    expect(wrapper.get('[data-test="teaching-equipment-start"]').attributes('disabled')).toBe('true')
+  })
+
+  it('keeps laboratory managers read-only in teaching panorama mode', async () => {
+    const auth = useAuthStore()
+    auth.user = { id: 7, username: 'manager', realName: '实验室管理员', userType: 'manager', dept: '实验中心', status: 'enabled' }
+    auth.roles = ['ROLE_LAB_MANAGER']
+    auth.permissions = ['teaching:process:view', 'teaching:process:manage']
+    routeMocks.query = { processId: '123' }
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="teaching-equipment-start"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="teaching-equipment-end"]').exists()).toBe(false)
+  })
+
+  it('marks teacher proxy operations explicitly', async () => {
+    const auth = useAuthStore()
+    auth.user = { id: 6, username: 'teacher', realName: '教师甲', userType: 'teacher', dept: '化学系', status: 'enabled' }
+    auth.roles = ['ROLE_TEACHER']
+    auth.permissions = ['teaching:process:view', 'teaching:process:manage']
+    routeMocks.query = { processId: '123' }
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="teaching-process-context"]').text()).toContain('教师/管理员代操作')
+    expect(wrapper.find('[data-test="teaching-equipment-start"]').exists()).toBe(true)
+  })
+
+  it('keeps the Three scene alive when a teaching context request fails', async () => {
+    routeMocks.query = { processId: '123' }
+    apiMocks.getPanoramaEquipmentContext.mockRejectedValue(new Error('教学上下文加载失败'))
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="panorama-canvas"] canvas').exists()).toBe(true)
+    expect(wrapper.text()).toContain('教学上下文加载失败')
+    expect(gltfLoaderMocks.loadAsync).toHaveBeenCalledTimes(1)
   })
 
   it('shows database-backed hotspot descriptions without overlay equipment models', async () => {
@@ -315,6 +519,15 @@ describe('PanoramaExplorer', () => {
 
     wrapper.unmount()
     expect(qrcodeMocks.revokeObjectURL).toHaveBeenCalledWith('blob:panorama-qrcode')
+  })
+
+  it('opens the existing equipment page from an equipment hotspot', async () => {
+    const wrapper = mount(PanoramaExplorer)
+    await flushPromises()
+
+    await wrapper.get('[data-test="hotspot-detail-button"]').trigger('click')
+
+    expect(routeMocks.push).toHaveBeenCalledWith({ path: '/equipment', query: { equipmentId: '25' } })
   })
 
   it('hides the QR button when a hotspot is not linked to equipment', async () => {
