@@ -5,6 +5,7 @@ target/
 .m2/
 *.log
 .env.local
+.env
 .env.*.local
 npm-debug.log*
 yarn-debug.log*

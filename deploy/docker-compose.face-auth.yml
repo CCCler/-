@@ -1,0 +1,49 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
+    restart: unless-stopped
+
+  face-service:
+    build: ../face-service
+    restart: unless-stopped
+    environment:
+      FACE_DETECTOR_MODEL: ${FACE_DETECTOR_MODEL}
+      FACE_RECOGNIZER_MODEL: ${FACE_RECOGNIZER_MODEL}
+      FACE_MIN_BLUR_VARIANCE: ${FACE_MIN_BLUR_VARIANCE}
+      FACE_MIN_FACE_PIXELS: ${FACE_MIN_FACE_PIXELS}
+      FACE_LIVENESS_REGION_CHANGE: ${FACE_LIVENESS_REGION_CHANGE}
+      FACE_LIVENESS_TURN_CHANGE: ${FACE_LIVENESS_TURN_CHANGE}
+    volumes:
+      - ../face-service/models:/app/models:ro
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    depends_on: [redis, face-service]
+    environment:
+      DB_URL: ${DB_URL}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      FACE_SERVICE_URL: http://face-service:8090
+      FACE_SERVICE_CONNECT_TIMEOUT_MS: ${FACE_SERVICE_CONNECT_TIMEOUT_MS}
+      FACE_SERVICE_READ_TIMEOUT_MS: ${FACE_SERVICE_READ_TIMEOUT_MS}
+      FACE_SIMILARITY_THRESHOLD: ${FACE_SIMILARITY_THRESHOLD}
+      FACE_EMBEDDING_KEY_BASE64: ${FACE_EMBEDDING_KEY_BASE64}
+      FACE_MAX_FAILURES: ${FACE_MAX_FAILURES}
+      FACE_LOCK_SECONDS: ${FACE_LOCK_SECONDS}
+      FACE_RATE_LIMIT: ${FACE_RATE_LIMIT}
+      FACE_RATE_WINDOW_SECONDS: ${FACE_RATE_WINDOW_SECONDS}
+
+  frontend:
+    build: ../frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    ports: ["443:443"]
+    volumes:
+      - ${TLS_CERT_FILE}:/etc/nginx/certs/fullchain.pem:ro
+      - ${TLS_KEY_FILE}:/etc/nginx/certs/privkey.pem:ro

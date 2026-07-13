@@ -13,12 +13,12 @@
 
 ## 本地配置
 
-默认连接数据库：
+数据库连接必须通过环境变量提供，示例：
 
 ```text
-jdbc:mysql://localhost:3306/lab_management
-username: root
-password: 1234568
+DB_URL=jdbc:mysql://localhost:3306/lab_management
+DB_USERNAME=replace_me
+DB_PASSWORD=replace_me
 ```
 
 配置文件位置：
