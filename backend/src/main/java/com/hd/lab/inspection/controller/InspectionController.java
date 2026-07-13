@@ -10,6 +10,7 @@ import com.hd.lab.security.LoginUser;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,8 +37,20 @@ public class InspectionController {
         return ApiResponse.success(inspectionService.samples());
     }
 
+    @GetMapping("/samples/{sampleNo}/full-detail")
+    public ApiResponse<Map<String, Object>> sampleFullDetail(@PathVariable String sampleNo) {
+        return ApiResponse.success(inspectionService.sampleFullDetail(sampleNo));
+    }
+
+    @DeleteMapping("/samples/{sampleNo}")
+    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_LAB_MANAGER')")
+    public ApiResponse<Void> deleteSample(@PathVariable String sampleNo) {
+        inspectionService.deleteSample(sampleNo);
+        return ApiResponse.success();
+    }
+
     @PostMapping("/samples")
-    @PreAuthorize("hasAnyRole('ROLE_RESEARCHER', 'ROLE_ADMIN', 'ROLE_LAB_MANAGER')")
+    @PreAuthorize("hasAnyRole('ROLE_RESEARCHER', 'ROLE_ADMIN', 'ROLE_LAB_MANAGER', 'ROLE_TEACHER', 'ROLE_STUDENT')")
     public ApiResponse<Map<String, Object>> createSample(@Valid @RequestBody SampleRequest request,
                                                           @AuthenticationPrincipal LoginUser loginUser) {
         return ApiResponse.success(inspectionService.createSample(request, loginUser.getUserId()));
@@ -49,7 +62,7 @@ public class InspectionController {
     }
 
     @PostMapping("/inspection-applications")
-    @PreAuthorize("hasAnyRole('ROLE_RESEARCHER', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_RESEARCHER', 'ROLE_ADMIN', 'ROLE_LAB_MANAGER', 'ROLE_TEACHER', 'ROLE_STUDENT')")
     public ApiResponse<Map<String, Object>> createApplication(@Valid @RequestBody InspectionApplicationRequest request,
                                                                @AuthenticationPrincipal LoginUser loginUser) {
         return ApiResponse.success(inspectionService.createApplication(request, loginUser.getUserId()));
@@ -75,6 +88,6 @@ public class InspectionController {
     @PostMapping("/inspection-reports")
     public ApiResponse<Map<String, Object>> createReport(@Valid @RequestBody InspectionReportRequest request,
                                                           @AuthenticationPrincipal LoginUser loginUser) {
-        return ApiResponse.success(inspectionService.createReport(request, loginUser.getUserId()));
+        return ApiResponse.success(inspectionService.createReport(request, loginUser));
     }
 }

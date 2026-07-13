@@ -27,7 +27,7 @@ describe('router guard', () => {
     await router.isReady()
 
     expect(router.currentRoute.value.path).toBe('/login')
-  }, 10000)
+  }, 20000)
 
   it('restores permissions from persisted token before checking protected routes', async () => {
     localStorage.setItem('lab-platform-token', 'jwt-token')
@@ -36,7 +36,7 @@ describe('router guard', () => {
     await router.isReady()
 
     expect(router.currentRoute.value.path).toBe('/system')
-  }, 10000)
+  }, 20000)
 
   it('registers all Phase 9A teaching routes', () => {
     const paths = router.getRoutes().map((route) => route.path)

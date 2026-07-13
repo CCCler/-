@@ -36,7 +36,29 @@ public interface BusinessMapper {
                e.model,
                r.name AS roomName,
                u.real_name AS owner,
-               DATE_FORMAT(e.updated_at, '%Y-%m-%d %H:%i:%s') AS updatedAt
+               DATE_FORMAT(e.updated_at, '%Y-%m-%d %H:%i:%s') AS updatedAt,
+               (
+                 SELECT CONCAT(eb.borrow_no, ' / ', eb.purpose, ' / ',
+                   DATE_FORMAT(eb.start_time, '%Y-%m-%d %H:%i'), '-', DATE_FORMAT(eb.end_time, '%H:%i'))
+                 FROM equipment_borrow eb
+                 WHERE eb.deleted = 0 AND eb.equipment_id = e.id
+                 ORDER BY eb.created_at DESC
+                 LIMIT 1
+               ) AS latestBorrowSummary,
+               (
+                 SELECT eb.borrow_no
+                 FROM equipment_borrow eb
+                 WHERE eb.deleted = 0 AND eb.equipment_id = e.id
+                 ORDER BY eb.created_at DESC
+                 LIMIT 1
+               ) AS latestBorrowNo,
+               (
+                 SELECT eb.status
+                 FROM equipment_borrow eb
+                 WHERE eb.deleted = 0 AND eb.equipment_id = e.id
+                 ORDER BY eb.created_at DESC
+                 LIMIT 1
+               ) AS latestBorrowStatus
         FROM lab_equipment e
         LEFT JOIN lab_room r ON r.id = e.room_id
         LEFT JOIN sys_user u ON u.id = e.manager_id
@@ -139,7 +161,29 @@ public interface BusinessMapper {
                r.capacity,
                r.risk_level AS riskLevel,
                u.real_name AS owner,
-               DATE_FORMAT(r.updated_at, '%Y-%m-%d %H:%i:%s') AS updatedAt
+               DATE_FORMAT(r.updated_at, '%Y-%m-%d %H:%i:%s') AS updatedAt,
+               (
+                 SELECT CONCAT(rr.reservation_no, ' / ', rr.purpose, ' / ',
+                   DATE_FORMAT(rr.start_time, '%Y-%m-%d %H:%i'), '-', DATE_FORMAT(rr.end_time, '%H:%i'))
+                 FROM room_reservation rr
+                 WHERE rr.deleted = 0 AND rr.room_id = r.id
+                 ORDER BY rr.created_at DESC
+                 LIMIT 1
+               ) AS latestReservationSummary,
+               (
+                 SELECT rr.reservation_no
+                 FROM room_reservation rr
+                 WHERE rr.deleted = 0 AND rr.room_id = r.id
+                 ORDER BY rr.created_at DESC
+                 LIMIT 1
+               ) AS latestReservationNo,
+               (
+                 SELECT rr.status
+                 FROM room_reservation rr
+                 WHERE rr.deleted = 0 AND rr.room_id = r.id
+                 ORDER BY rr.created_at DESC
+                 LIMIT 1
+               ) AS latestReservationStatus
         FROM lab_room r
         LEFT JOIN sys_user u ON u.id = r.manager_id
         WHERE r.deleted = 0

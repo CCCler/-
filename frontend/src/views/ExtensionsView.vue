@@ -6,8 +6,10 @@ import ResearchWorkspace from '../components/ResearchWorkspace.vue'
 import DeploymentSupportWorkspace from '../components/DeploymentSupportWorkspace.vue'
 import ExtensionSamplePanel from '../components/ExtensionSamplePanel.vue'
 import ExtensionElnPanel from '../components/ExtensionElnPanel.vue'
+import DutyHygienePanel from '../components/DutyHygienePanel.vue'
 import { useAuthStore } from '../stores/auth'
 import type { ApiClient, ApiLog, ApiToken, DataDictionary, ExtensionModuleKey, ExtensionModuleOverview, SensorReadingPayload } from '../types/api'
+import { publishCurrentAiPageFacts } from '../utils/aiPageContext'
 
 const auth = useAuthStore()
 const activeKey = ref<ExtensionModuleKey>('sample')
@@ -15,7 +17,7 @@ const modules = ref<ExtensionModuleOverview[]>([])
 
 const canManageIntegration = computed(() => auth.can('system:view') || auth.user?.userType === 'admin')
 const canViewDeployment = computed(() => auth.can('system:monitor:view') || auth.can('system:monitor:log:view') || auth.can('system:monitor:backup:record'))
-const visibleModules = computed(() => modules.value.filter((item) => item.key !== 'panorama'
+const visibleModules = computed(() => modules.value.filter((item) => item.key !== 'panorama' && item.key !== 'sample' && item.key !== 'eln'
   && (item.key !== 'integration' || canManageIntegration.value)
   && (item.key !== 'deployment' || canViewDeployment.value)))
 const activeModule = computed(() => visibleModules.value.find((item) => item.key === activeKey.value) ?? visibleModules.value[0])
@@ -95,17 +97,18 @@ async function submitOpenReading() {
       },
       integrationToken.value?.accessToken,
     )
+    await refreshApiLogs(false)
     ElMessage.success('IoT 读数已写入')
   } finally {
     integrationLoading.value.reading = false
   }
 }
 
-async function refreshApiLogs() {
+async function refreshApiLogs(showMessage = true) {
   integrationLoading.value.logs = true
   try {
     integrationLogs.value = await extensionApi.apiLogs()
-    ElMessage.success('接口日志已刷新')
+    if (showMessage) ElMessage.success('接口日志已刷新')
   } finally {
     integrationLoading.value.logs = false
   }
@@ -147,6 +150,9 @@ async function runIntegrationDemo() {
 
 onMounted(async () => {
   modules.value = await extensionApi.modules()
+  publishCurrentAiPageFacts({
+    modules: modules.value.map(({ key, name, statuses, description }) => ({ key, name, statuses, description })),
+  })
   if (activeKey.value === 'integration' && !canManageIntegration.value) {
     activeKey.value = visibleModules.value[0]?.key ?? 'sample'
   }
@@ -200,6 +206,7 @@ watch(visibleModules, (items) => {
         <template v-else>
         <ExtensionSamplePanel v-if="activeModule.key === 'sample'" />
         <ExtensionElnPanel v-if="activeModule.key === 'eln'" />
+        <DutyHygienePanel v-if="activeModule.key === 'duty'" />
 
         <div v-if="activeModule.key === 'integration'" class="integration-workbench">
           <div class="extension-section-title">对接管理</div>

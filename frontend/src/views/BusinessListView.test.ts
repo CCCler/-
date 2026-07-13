@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
+import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BusinessListView from './BusinessListView.vue'
@@ -139,6 +140,7 @@ function deferredPage(status: string) {
 
 describe('BusinessListView', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     if (routeState.current) {
       routeState.current.meta.title = 'Business'
       routeState.current.meta.module = 'equipment'
@@ -597,6 +599,37 @@ describe('BusinessListView', () => {
     })
   })
 
+  it('requests an AI approval draft from within the approval dialog', async () => {
+    if (routeState.current) {
+      routeState.current.meta.title = 'Materials'
+      routeState.current.meta.module = 'materials'
+    }
+    apiMocks.list.mockResolvedValue(makeMaterialPage())
+    const requestListener = vi.fn((event: Event) => {
+      ;(event as CustomEvent<{ onComplete: () => void }>).detail.onComplete()
+    })
+    window.addEventListener('ai-approval-draft-request', requestListener)
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+        },
+      },
+    })
+
+    await flushPromises()
+    await wrapper.find('.business-actions .el-button--warning').trigger('click')
+    await flushPromises()
+    await wrapper.find('.approval-ai-draft-button').trigger('click')
+
+    expect(requestListener).toHaveBeenCalledOnce()
+    expect((requestListener.mock.calls[0][0] as CustomEvent<{ prompt: string }>).detail.prompt).toContain('MAT-003')
+    window.removeEventListener('ai-approval-draft-request', requestListener)
+  })
+
   it('shows student request actions without admin approval buttons', async () => {
     authState.userType = 'student'
     if (routeState.current) {
@@ -621,5 +654,89 @@ describe('BusinessListView', () => {
     expect(wrapper.text()).toContain('学生端可查看资源并提交业务申请')
     expect(wrapper.find('.business-actions .el-button--success').exists()).toBe(true)
     expect(wrapper.find('.business-actions .el-button--warning').exists()).toBe(false)
+  })
+
+  it('shows the latest backend-backed request summary for rooms and equipment', async () => {
+    apiMocks.list.mockResolvedValue({
+      ...makePage('available'),
+      records: [{
+        ...makePage('available').records[0],
+        latestBorrowSummary: 'BR-001 / 化学实验 / 2026-07-20 08:00-10:00',
+        latestBorrowStatus: 'pending',
+      }],
+    })
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span><slot /></span>' },
+        },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('BR-001 / 化学实验')
+
+    routeState.current!.meta.module = 'rooms'
+    apiMocks.list.mockResolvedValue({
+      ...makeRoomPage(),
+      records: [{
+        ...makeRoomPage().records[0],
+        latestReservationSummary: 'RR-001 / 课程实验 / 2026-07-20 08:00-10:00',
+        latestReservationStatus: 'pending',
+      }],
+    })
+    await nextTick()
+    await flushPromises()
+    expect(wrapper.text()).toContain('RR-001 / 课程实验')
+  })
+
+  it('fills a generated material draft without submitting the application', async () => {
+    if (routeState.current) {
+      routeState.current.meta.title = 'Materials'
+      routeState.current.meta.module = 'materials'
+    }
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+        },
+      },
+    })
+
+    await flushPromises()
+    const { useAiDraftStore } = await import('../stores/aiDraft')
+    useAiDraftStore().apply({
+      intent: 'draft_material',
+      module: 'materials',
+      content: '草稿：用于本周有机化学教学实验。',
+      fields: { purpose: '草稿：用于本周有机化学教学实验。' },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.ai-draft-target-select').exists()).toBe(true)
+    const targetedDraftRequest = vi.fn(() => {
+      useAiDraftStore().apply({
+        intent: 'draft_material',
+        module: 'materials',
+        content: '用于本周有机化学教学实验。',
+        fields: { purpose: '用于本周有机化学教学实验。' },
+      })
+    })
+    window.addEventListener('ai-targeted-draft-request', targetedDraftRequest)
+    await (wrapper.findComponent('.ai-draft-target-select') as any).vm.$emit('update:modelValue', 3)
+    await wrapper.findAll('button').find((button) => button.text() === '确认并填入')!.trigger('click')
+    await flushPromises()
+    window.removeEventListener('ai-targeted-draft-request', targetedDraftRequest)
+
+    expect(wrapper.find('.material-item-select').exists()).toBe(true)
+    expect(targetedDraftRequest).toHaveBeenCalledOnce()
+    expect(wrapper.find('textarea').element.value).toBe('用于本周有机化学教学实验。')
+    expect(apiMocks.createBorrow).not.toHaveBeenCalled()
+    expect(apiMocks.createMaintenanceOrder).not.toHaveBeenCalled()
   })
 })

@@ -1,6 +1,10 @@
 import type {
   AiChatRequest,
   AiChatResponse,
+  AiCapabilityResponse,
+  AiActionPreview,
+  AiActionPreviewRequest,
+  AiWorkflow,
   ApprovalPayload,
   BorrowPayload,
   BusinessRecord,
@@ -66,6 +70,42 @@ type BusinessModule = 'equipment' | 'rooms' | 'safety' | 'materials'
 export const aiApi = {
   async chat(payload: AiChatRequest): Promise<AiChatResponse> {
     const response = await http.post('/ai/chat', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async capabilities(): Promise<AiCapabilityResponse> {
+    const response = await http.get('/ai/capabilities')
+    return unwrapApiResponse(response.data)
+  },
+  async previewAction(payload: AiActionPreviewRequest): Promise<AiActionPreview> {
+    const response = await http.post('/ai/actions/preview', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async confirmAction(id: number): Promise<AiActionPreview> {
+    const response = await http.post(`/ai/actions/${id}/confirm`)
+    return unwrapApiResponse(response.data)
+  },
+  async cancelAction(id: number): Promise<{ id: number; status: string }> {
+    const response = await http.post(`/ai/actions/${id}/cancel`)
+    return unwrapApiResponse(response.data)
+  },
+  async workflows(): Promise<Array<Pick<AiWorkflow, 'id' | 'workflowNo' | 'title' | 'status' | 'currentStep'>>> {
+    const response = await http.get('/ai/workflows')
+    return unwrapApiResponse(response.data)
+  },
+  async createWorkflow(payload: { title: string; input?: Record<string, unknown> }): Promise<AiWorkflow> {
+    const response = await http.post('/ai/workflows', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async workflow(id: number): Promise<AiWorkflow> {
+    const response = await http.get(`/ai/workflows/${id}`)
+    return unwrapApiResponse(response.data)
+  },
+  async confirmSafety(id: number): Promise<AiWorkflow> {
+    const response = await http.post(`/ai/workflows/${id}/safety-check`, { confirmedSafe: true })
+    return unwrapApiResponse(response.data)
+  },
+  async cancelWorkflow(id: number): Promise<{ id: number; status: string }> {
+    const response = await http.post(`/ai/workflows/${id}/cancel`)
     return unwrapApiResponse(response.data)
   },
 }
@@ -155,6 +195,9 @@ export const extensionApi = {
   async createSample(payload: Partial<SampleRecord>): Promise<SampleRecord> {
     const response = await http.post('/samples', payload)
     return unwrapApiResponse(response.data)
+  },
+  async deleteSample(sampleNo: string): Promise<void> {
+    await http.delete('/samples/' + encodeURIComponent(sampleNo))
   },
   async inspectionApplications(): Promise<InspectionApplication[]> {
     const response = await http.get('/inspection-applications')
@@ -307,6 +350,34 @@ export const extensionApi = {
   async systemNodes(): Promise<ServerNode[]> {
     const response = await http.get('/system/nodes')
     return unwrapApiResponse(response.data)
+  },
+  async dutyAreas(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/duty/areas')).data)
+  },
+  async dutySchedules(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/duty/schedules')).data)
+  },
+  async createDutySchedule(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.post('/duty/schedules', payload)).data)
+  },
+  async dutyCheckins(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/duty/checkins')).data)
+  },
+  async createDutyCheckin(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.post('/duty/checkins', payload)).data)
+  },
+  async uploadDutyPhoto(file: File): Promise<{ photoUrl: string }> {
+    const form = new FormData(); form.append('file', file)
+    return unwrapApiResponse((await http.post('/duty/photos', form)).data)
+  },
+  async hygieneScores(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/hygiene/scores')).data)
+  },
+  async createHygieneScore(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.post('/hygiene/scores', payload)).data)
+  },
+  async hygieneRectifications(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/hygiene/rectifications')).data)
   },
 }
 

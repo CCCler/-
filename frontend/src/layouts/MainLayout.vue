@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import * as Icons from '@element-plus/icons-vue'
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import AiAssistantPanel from '../components/AiAssistantPanel.vue'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import type { MenuItem } from '../types/api'
+import { collectVisibleTableFacts, subscribeAiPageFacts } from '../utils/aiPageContext'
 
 const app = useAppStore()
 const auth = useAuthStore()
@@ -14,6 +15,9 @@ const router = useRouter()
 
 const sidebarHovering = ref(false)
 const mobileDrawerOpen = ref(false)
+const aiPageFacts = ref<Record<string, unknown>>({})
+const autoAiPageFacts = ref<Record<string, unknown>>({})
+const contentRef = ref<HTMLElement | null>(null)
 const iconMap = Icons as Record<string, unknown>
 
 const title = computed(() => route.meta.title ?? '工作台')
@@ -26,8 +30,42 @@ const aiPageContext = computed(() => ({
   recordSummary: {
     userType: auth.user?.userType,
     permissions: auth.permissions.slice(0, 20),
+    ...autoAiPageFacts.value,
+    ...aiPageFacts.value,
   },
 }))
+
+let unsubscribeAiPageFacts: (() => void) | undefined
+let pageFactsObserver: MutationObserver | undefined
+let pageFactsTimer: ReturnType<typeof setTimeout> | undefined
+
+function refreshAutoAiPageFacts() {
+  if (contentRef.value) autoAiPageFacts.value = collectVisibleTableFacts(contentRef.value)
+}
+
+function scheduleAutoAiPageFacts() {
+  if (pageFactsTimer) clearTimeout(pageFactsTimer)
+  pageFactsTimer = setTimeout(refreshAutoAiPageFacts, 80)
+}
+
+onMounted(() => {
+  unsubscribeAiPageFacts = subscribeAiPageFacts(({ route: factRoute, facts }) => {
+    if (factRoute === route.fullPath) aiPageFacts.value = facts
+  })
+  pageFactsObserver = new MutationObserver(scheduleAutoAiPageFacts)
+  if (contentRef.value) pageFactsObserver.observe(contentRef.value, { childList: true, subtree: true, characterData: true })
+  nextTick(refreshAutoAiPageFacts)
+})
+onBeforeUnmount(() => {
+  unsubscribeAiPageFacts?.()
+  pageFactsObserver?.disconnect()
+  if (pageFactsTimer) clearTimeout(pageFactsTimer)
+})
+watch(() => route.fullPath, () => {
+  aiPageFacts.value = {}
+  autoAiPageFacts.value = {}
+  nextTick(refreshAutoAiPageFacts)
+})
 
 const menuCatalog: MenuItem[] = [
   { path: '/dashboard', title: '工作台', icon: 'DataBoard', permission: 'dashboard:view' },
@@ -43,8 +81,16 @@ const menuCatalog: MenuItem[] = [
   { path: '/teaching/submissions', title: '实验报告提交', icon: 'Document', permission: 'teaching:submission:view' },
   { path: '/teaching/reservations', title: '实验预约排课', icon: 'Calendar', permission: 'teaching:reservation:view' },
   { path: '/teaching/analytics', title: '教学数据分析', icon: 'TrendCharts', permission: 'teaching:statistics:view' },
+  { path: '/monitor/realtime', title: '运行监控', icon: 'Monitor' },
+  { path: '/monitor/alarms', title: '告警管理', icon: 'Warning' },
+  { path: '/monitor/energy', title: '能耗分析', icon: 'Lightning' },
+  { path: '/monitor/reports', title: '运行报表', icon: 'Document' },
+  { path: '/monitor/dashboard', title: '监控大屏', icon: 'FullScreen' },
+  { path: '/monitor/analysis', title: '智能分析', icon: 'MagicStick' },
   { path: '/extensions', title: '扩展模块', icon: 'Connection' },
   { path: '/extensions/panorama', title: '3D 全景展示', icon: 'View' },
+  { path: '/sample', title: '样品送检', icon: 'Tickets' },
+  { path: '/eln', title: '电子实验记录本', icon: 'Notebook' },
   { path: '/system', title: '系统管理', icon: 'Setting', permission: 'system:view' },
   { path: '/audit', title: '操作审计', icon: 'DocumentChecked', permission: 'system:audit:view' },
 ]
@@ -57,7 +103,7 @@ const availableMenus = computed(() => {
 const navGroups = computed(() => {
   const groups = [
     { name: '核心业务', paths: ['/dashboard', '/equipment', '/rooms', '/safety', '/materials'] },
-    { name: '运行监控', paths: ['/iot', '/efficiency', '/monitor'] },
+    { name: '运行监控', paths: ['/iot', '/efficiency', '/monitor', '/monitor/realtime', '/monitor/alarms', '/monitor/energy', '/monitor/reports', '/monitor/dashboard', '/monitor/analysis'] },
     {
       name: '教学科研',
       paths: [
@@ -68,6 +114,8 @@ const navGroups = computed(() => {
         '/teaching/analytics',
         '/extensions',
         '/extensions/panorama',
+        '/sample',
+        '/eln',
       ],
     },
     { name: '系统管理', paths: ['/system', '/audit'] },
@@ -226,7 +274,7 @@ function closeMobileDrawer() {
         </div>
       </Transition>
 
-      <section class="lab-content">
+      <section ref="contentRef" class="lab-content">
         <RouterView :key="route.fullPath" />
       </section>
       <AiAssistantPanel :page-context="aiPageContext" />

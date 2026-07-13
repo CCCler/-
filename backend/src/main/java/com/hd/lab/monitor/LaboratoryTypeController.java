@@ -1,0 +1,2 @@
+package com.hd.lab.monitor;import com.hd.lab.common.ApiResponse;import org.springframework.security.access.prepost.PreAuthorize;import org.springframework.web.bind.annotation.*;import java.util.*;
+@RestController public class LaboratoryTypeController{private final MonitorP15Service service;public LaboratoryTypeController(MonitorP15Service s){service=s;}@GetMapping("/api/laboratory/types")@PreAuthorize("isAuthenticated()")public ApiResponse<List<Map<String,Object>>> types(){return ApiResponse.success(service.labTypes());}}
