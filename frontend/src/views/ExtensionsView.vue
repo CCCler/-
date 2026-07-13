@@ -9,6 +9,7 @@ import ExtensionElnPanel from '../components/ExtensionElnPanel.vue'
 import DutyHygienePanel from '../components/DutyHygienePanel.vue'
 import { useAuthStore } from '../stores/auth'
 import type { ApiClient, ApiLog, ApiToken, DataDictionary, ExtensionModuleKey, ExtensionModuleOverview, SensorReadingPayload } from '../types/api'
+import { publishCurrentAiPageFacts } from '../utils/aiPageContext'
 
 const auth = useAuthStore()
 const activeKey = ref<ExtensionModuleKey>('sample')
@@ -96,17 +97,18 @@ async function submitOpenReading() {
       },
       integrationToken.value?.accessToken,
     )
+    await refreshApiLogs(false)
     ElMessage.success('IoT 读数已写入')
   } finally {
     integrationLoading.value.reading = false
   }
 }
 
-async function refreshApiLogs() {
+async function refreshApiLogs(showMessage = true) {
   integrationLoading.value.logs = true
   try {
     integrationLogs.value = await extensionApi.apiLogs()
-    ElMessage.success('接口日志已刷新')
+    if (showMessage) ElMessage.success('接口日志已刷新')
   } finally {
     integrationLoading.value.logs = false
   }
@@ -148,6 +150,9 @@ async function runIntegrationDemo() {
 
 onMounted(async () => {
   modules.value = await extensionApi.modules()
+  publishCurrentAiPageFacts({
+    modules: modules.value.map(({ key, name, statuses, description }) => ({ key, name, statuses, description })),
+  })
   if (activeKey.value === 'integration' && !canManageIntegration.value) {
     activeKey.value = visibleModules.value[0]?.key ?? 'sample'
   }

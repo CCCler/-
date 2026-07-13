@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import * as Icons from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import { useRoute } from 'vue-router'
 import { ApiBusinessError } from '../api/client'
@@ -10,6 +10,8 @@ import PermissionButton from '../components/PermissionButton.vue'
 import SearchPanel from '../components/SearchPanel.vue'
 import StatusTag from '../components/StatusTag.vue'
 import { useAuthStore } from '../stores/auth'
+import { useAiDraftStore } from '../stores/aiDraft'
+import type { AiDraftApplyRequest } from '../stores/aiDraft'
 import type { BusinessRecord, PageResult } from '../types/api'
 import {
   buildReservationRange,
@@ -17,12 +19,14 @@ import {
   getReservationMonthOptions,
   reservationTimeSlots,
 } from '../utils/reservationTime'
+import { publishAiPageFacts } from '../utils/aiPageContext'
 
 type BusinessModule = 'equipment' | 'rooms' | 'safety' | 'materials'
 type ManagedModule = 'equipment' | 'rooms'
 
 const route = useRoute()
 const auth = useAuthStore()
+const aiDraftStore = useAiDraftStore()
 const currentYear = new Date().getFullYear()
 const initialMonth = new Date().getMonth() + 1
 const initialDay = new Date().getDate()
@@ -57,10 +61,16 @@ const qrcodeImageUrl = ref('')
 const qrcodeRow = ref<BusinessRecord | null>(null)
 const approvalVisible = ref(false)
 const approvalComment = ref('')
+const approvalDraftLoading = ref(false)
 const detail = ref<Record<string, unknown>>({})
 const currentRow = ref<BusinessRecord | null>(null)
 const pendingApprovals = ref<BusinessRecord[]>([])
 const selectedApprovalId = ref<number>()
+const aiDraftTargetVisible = ref(false)
+const aiDraftTargetId = ref<number>()
+const aiDraftTargetKind = ref<'equipment' | 'room' | 'material' | 'approval'>('equipment')
+const pendingAiDraft = ref<AiDraftApplyRequest | null>(null)
+const confirmedAiDraftIntent = ref<string>()
 const roomOptions = ref<BusinessRecord[]>([])
 const roomOptionsLoading = ref(false)
 const roomCalendar = ref<Record<string, unknown>[]>([])
@@ -146,6 +156,15 @@ const approvalTitle = computed(() => {
 })
 
 const reservationMonthOptions = computed(() => getReservationMonthOptions())
+const aiDraftTargetTitle = computed(() => ({
+  equipment: '请选择设备', room: '请选择实验室', material: '请选择耗材', approval: '请选择待审批记录',
+}[aiDraftTargetKind.value]))
+const aiDraftTargetOptions = computed<BusinessRecord[]>(() => {
+  if (aiDraftTargetKind.value === 'equipment') return page.value.records
+  if (aiDraftTargetKind.value === 'room') return roomOptions.value
+  if (aiDraftTargetKind.value === 'material') return materialOptions.value
+  return moduleName.value === 'materials' ? page.value.records.filter((item) => item.status === 'pending') : page.value.records
+})
 const reservationDayOptions = computed(() => getReservationDayOptions(currentYear, reservationForm.month))
 const selectedReservationSlot = computed(() => reservationTimeSlots[reservationForm.slotIndex])
 const unavailableReservationSlotIndexes = computed(() => {
@@ -379,7 +398,7 @@ async function loadMaterialOptions() {
   }
 }
 
-async function load(targetPage = page.value.page || 1) {
+async function load(targetPage = page.value.page || 1, forceRefresh = false) {
   const requestId = ++loadRequestId
   const requestedModule = moduleName.value
   const requestedPage = Math.max(Number(targetPage) || 1, 1)
@@ -390,9 +409,23 @@ async function load(targetPage = page.value.page || 1) {
       status: query.status,
       page: requestedPage,
       size: 10,
+      ...(forceRefresh ? { _: Date.now() } : {}),
     })
     if (requestId === loadRequestId && requestedModule === moduleName.value) {
       page.value = nextPage
+      publishAiPageFacts(route.fullPath, {
+        module: moduleName.value,
+        total: nextPage.total,
+        filters: { keyword: query.keyword, status: query.status },
+        visibleRecords: nextPage.records.slice(0, 10).map((record) => ({
+          id: record.id,
+          code: record.code,
+          name: record.name,
+          status: record.status,
+          latestReservation: record.latestReservationSummary,
+          latestBorrow: record.latestBorrowSummary,
+        })),
+      })
       updateGlobalActionSlider()
     }
   } finally {
@@ -588,6 +621,24 @@ async function openApproval(row: BusinessRecord) {
   approvalVisible.value = true
 }
 
+function generateApprovalDraft() {
+  const approval = pendingApprovals.value.find((item) => item.id === selectedApprovalId.value)
+  if (!approval) {
+    ElMessage.info('请先选择一条待审批记录')
+    return
+  }
+  approvalDraftLoading.value = true
+  const purpose = String(approval.purpose ?? '')
+  window.dispatchEvent(new CustomEvent('ai-approval-draft-request', {
+    detail: {
+      prompt: `请为待审批记录起草审批意见：编号 ${approval.code}，名称 ${approval.name}，申请人 ${approval.owner}${purpose ? `，用途 ${purpose}` : ''}。请给出简洁、可直接提交的审批意见。`,
+      onComplete: () => {
+        approvalDraftLoading.value = false
+      },
+    },
+  }))
+}
+
 async function submitCreate() {
   if (moduleName.value === 'equipment' && !currentRow.value) {
     return
@@ -714,6 +765,7 @@ async function submitEquipmentAction() {
 
 async function submitApproval(approved: boolean) {
   if (!selectedApprovalId.value || !canApproveCurrent.value) return
+  const selectedApproval = pendingApprovals.value.find((item) => item.id === selectedApprovalId.value)
   actionLoading.value = true
   try {
     const payload = {
@@ -725,13 +777,205 @@ async function submitApproval(approved: boolean) {
     } else {
       await businessApi.approve(managedModule.value, selectedApprovalId.value, payload)
     }
+    if (moduleName.value === 'materials') {
+      page.value = {
+        ...page.value,
+        records: page.value.records.map((row) => row.id === selectedApprovalId.value ? { ...row, status: payload.status } : row),
+      }
+    } else if (moduleName.value === 'rooms' && currentRow.value && selectedApproval?.code) {
+      page.value = {
+        ...page.value,
+        records: page.value.records.map((row) => (
+          row.id === currentRow.value?.id && row.latestReservationNo === selectedApproval.code
+            ? { ...row, latestReservationStatus: payload.status }
+            : row
+        )),
+      }
+    } else if (moduleName.value === 'equipment' && currentRow.value && selectedApproval?.code) {
+      page.value = {
+        ...page.value,
+        records: page.value.records.map((row) => (
+          row.id === currentRow.value?.id && row.latestBorrowNo === selectedApproval.code
+            ? { ...row, latestBorrowStatus: payload.status }
+            : row
+        )),
+      }
+    }
     ElMessage.success(approved ? '审批已通过' : '审批已驳回')
     approvalVisible.value = false
-    await load()
+    await load(undefined, true)
+    if (import.meta.env.MODE !== 'test') window.location.reload()
+  } catch (error) {
+    const message = error instanceof ApiBusinessError ? error.message : '审批提交失败，请稍后重试'
+    ElMessage.error(message === 'material stock is insufficient'
+      ? '库存不足，无法通过该耗材申请。请补充库存后再审批，或选择驳回。'
+      : message)
   } finally {
     actionLoading.value = false
   }
 }
+
+function refreshAfterAiAction() {
+  load()
+}
+
+function requestAiTargetSelection(event: Event) {
+  const detail = (event as CustomEvent<{ intent: AiDraftApplyRequest['intent']; prompt: string }>).detail
+  const kind = detail.intent === 'draft_repair' || (detail.intent === 'draft_reservation' && moduleName.value === 'equipment') ? 'equipment'
+    : detail.intent === 'draft_material' ? 'material'
+      : detail.intent === 'draft_approval' ? 'approval'
+        : 'room'
+  void openAiDraftTargetSelector({ id: Date.now(), intent: detail.intent, module: moduleName.value, content: detail.prompt, fields: {} }, kind)
+}
+
+onMounted(() => {
+  window.addEventListener('ai-action-completed', refreshAfterAiAction)
+  window.addEventListener('ai-target-select-request', requestAiTargetSelection)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('ai-action-completed', refreshAfterAiAction)
+  window.removeEventListener('ai-target-select-request', requestAiTargetSelection)
+})
+
+async function applyAiDraft(request: AiDraftApplyRequest) {
+  if (request.module && request.module !== moduleName.value) {
+    ElMessage.info('该草稿仅能填入对应业务页面')
+    return
+  }
+  const fields = request.fields ?? {}
+  if (request.intent === 'draft_repair') {
+    if (moduleName.value !== 'equipment') {
+      ElMessage.info('当前页面不支持填入报修草稿')
+      return
+    }
+    if (confirmedAiDraftIntent.value !== request.intent) {
+      await openAiDraftTargetSelector(request, 'equipment')
+      return
+    }
+    openEquipmentAction(currentRow.value!)
+    equipmentForm.faultDesc = String(fields.faultDesc ?? '')
+    equipmentForm.priority = String(fields.priority ?? 'normal')
+    return
+  }
+  if (request.intent === 'draft_reservation') {
+    if (moduleName.value === 'equipment') {
+      if (confirmedAiDraftIntent.value !== request.intent) {
+        await openAiDraftTargetSelector(request, 'equipment')
+        return
+      }
+      await openCreate()
+      if (createVisible.value) borrowForm.purpose = String(fields.purpose ?? '')
+      return
+    }
+    if (moduleName.value === 'rooms') {
+      if (confirmedAiDraftIntent.value !== request.intent) {
+        await openAiDraftTargetSelector(request, 'room')
+        return
+      }
+      await openCreate()
+      if (createVisible.value) {
+        reservationForm.purpose = String(fields.purpose ?? '')
+        const participantCount = Number(fields.participantCount)
+        if (Number.isFinite(participantCount) && participantCount > 0) reservationForm.participantCount = participantCount
+      }
+      return
+    }
+  }
+  if (request.intent === 'draft_safety' && moduleName.value === 'safety') {
+    if (confirmedAiDraftIntent.value !== request.intent) {
+      await openAiDraftTargetSelector(request, 'room')
+      return
+    }
+    await openCreate()
+    if (createVisible.value) {
+      safetyForm.roomId = currentRow.value!.id
+      safetyForm.description = String(fields.description ?? '')
+      safetyForm.level = String(fields.level ?? 'important')
+      safetyForm.eventType = String(fields.eventType ?? 'environment')
+    }
+    return
+  }
+  if (request.intent === 'draft_material' && moduleName.value === 'materials') {
+    if (confirmedAiDraftIntent.value !== request.intent) {
+      await openAiDraftTargetSelector(request, 'material')
+      return
+    }
+    await openCreate()
+    if (createVisible.value) materialForm.purpose = String(fields.purpose ?? '')
+    return
+  }
+  if (request.intent === 'draft_approval') {
+    if (!canApproveCurrent.value) {
+      ElMessage.info('当前角色不能填入审批意见')
+      return
+    }
+    if (confirmedAiDraftIntent.value !== request.intent) {
+      await openAiDraftTargetSelector(request, 'approval')
+      return
+    }
+    await openApproval(currentRow.value!)
+    if (approvalVisible.value) approvalComment.value = String(fields.approvalComment ?? '')
+    return
+  }
+  ElMessage.info('当前页面暂不支持填入这类草稿')
+}
+
+async function openAiDraftTargetSelector(request: AiDraftApplyRequest, kind: 'equipment' | 'room' | 'material' | 'approval') {
+  if (kind === 'room') await loadRoomOptions()
+  if (kind === 'material') await loadMaterialOptions()
+  aiDraftTargetKind.value = kind
+  aiDraftTargetId.value = undefined
+  pendingAiDraft.value = request
+  aiDraftTargetVisible.value = true
+}
+
+async function confirmAiDraftTarget() {
+  const target = aiDraftTargetOptions.value.find((item) => item.id === aiDraftTargetId.value)
+  const request = pendingAiDraft.value
+  if (!target || !request) {
+    ElMessage.warning('请选择具体对象后再填入草稿')
+    return
+  }
+  const requiredStatus = aiDraftTargetKind.value === 'equipment' ? 'available'
+    : aiDraftTargetKind.value === 'room' ? 'open'
+      : aiDraftTargetKind.value === 'material' ? 'enabled'
+        : undefined
+  if (requiredStatus && target.status !== requiredStatus) {
+    ElMessage.warning(`所选${aiDraftTargetKind.value === 'room' ? '实验室' : aiDraftTargetKind.value === 'equipment' ? '设备' : '耗材'}当前不可申请，请选择可用对象`)
+    return
+  }
+  if (aiDraftTargetKind.value === 'approval' && moduleName.value !== 'materials') {
+    const pending = await businessApi.pendingApprovals(managedModule.value, target.id)
+    if (!pending.length) {
+      ElMessage.info('所选对象当前没有待审批记录，请选择其他对象')
+      return
+    }
+  }
+  currentRow.value = target
+  aiDraftTargetVisible.value = false
+  pendingAiDraft.value = null
+  confirmedAiDraftIntent.value = request.intent
+  window.dispatchEvent(new CustomEvent('ai-targeted-draft-request', {
+    detail: {
+      intent: request.intent,
+      prompt: `${request.content}\n\n已选择对象：${target.code} / ${target.name}（状态：${target.status}）。所选对象是唯一依据，必须覆盖此前草稿中提到的任何对象；不得沿用旧对象名称或用途。请只根据该对象生成可直接填入表单的正文。`,
+    },
+  }))
+}
+
+watch(
+  () => aiDraftStore.request,
+  async (request) => {
+    if (!request) return
+    try {
+      await applyAiDraft(request)
+    } finally {
+      if (confirmedAiDraftIntent.value === request.intent) confirmedAiDraftIntent.value = undefined
+      aiDraftStore.clear(request.id)
+    }
+  },
+)
 
 watch(
   () => reservationForm.month,
@@ -802,7 +1046,18 @@ load(1)
         <el-table-column prop="updatedAt" label="更新时间" width="180" />
         <el-table-column v-if="moduleName === 'rooms'" prop="latestReservationSummary" label="最新预约" min-width="260">
           <template #default="{ row }">
-            <span>{{ row.latestReservationSummary || '暂无预约' }}</span>
+            <div class="latest-request">
+              <span>{{ row.latestReservationSummary || '暂无预约' }}</span>
+              <StatusTag v-if="row.latestReservationStatus" :status="String(row.latestReservationStatus)" />
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="moduleName === 'equipment'" prop="latestBorrowSummary" label="最新借用" min-width="260">
+          <template #default="{ row }">
+            <div class="latest-request">
+              <span>{{ row.latestBorrowSummary || '暂无借用' }}</span>
+              <StatusTag v-if="row.latestBorrowStatus" :status="String(row.latestBorrowStatus)" />
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="操作" fixed="right" width="300">
@@ -903,6 +1158,20 @@ load(1)
         <el-button @click="qrcodeVisible = false">关闭</el-button>
         <el-button :disabled="!qrcodeImageUrl" @click="downloadQrcode">下载</el-button>
         <el-button type="primary" :disabled="!qrcodeImageUrl" @click="printQrcodeLabel">打印</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="aiDraftTargetVisible" :title="aiDraftTargetTitle" width="460px">
+      <el-form label-width="90px">
+        <el-form-item label="对象">
+          <el-select v-model="aiDraftTargetId" class="ai-draft-target-select" filterable placeholder="请选择具体对象" style="width: 100%">
+            <el-option v-for="item in aiDraftTargetOptions" :key="item.id" :label="`${item.code} / ${item.name}`" :value="item.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="aiDraftTargetVisible = false; pendingAiDraft = null">取消</el-button>
+        <el-button type="primary" @click="confirmAiDraftTarget">确认并填入</el-button>
       </template>
     </el-dialog>
 
@@ -1136,6 +1405,7 @@ load(1)
       </el-form>
       <template #footer>
         <el-button @click="approvalVisible = false">取消</el-button>
+        <el-button class="approval-ai-draft-button" :loading="approvalDraftLoading" @click="generateApprovalDraft">AI 生成意见</el-button>
         <el-button :loading="actionLoading" @click="submitApproval(false)">驳回</el-button>
         <el-button class="approval-pass-button" type="primary" :loading="actionLoading" @click="submitApproval(true)">通过</el-button>
       </template>
@@ -1253,6 +1523,19 @@ load(1)
   border-radius: 8px;
   padding: 10px;
   background: #ffffff;
+}
+
+.latest-request {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.latest-request > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .reservation-date-grid {

@@ -1,6 +1,10 @@
 import type {
   AiChatRequest,
   AiChatResponse,
+  AiCapabilityResponse,
+  AiActionPreview,
+  AiActionPreviewRequest,
+  AiWorkflow,
   ApprovalPayload,
   BorrowPayload,
   BusinessRecord,
@@ -66,6 +70,42 @@ type BusinessModule = 'equipment' | 'rooms' | 'safety' | 'materials'
 export const aiApi = {
   async chat(payload: AiChatRequest): Promise<AiChatResponse> {
     const response = await http.post('/ai/chat', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async capabilities(): Promise<AiCapabilityResponse> {
+    const response = await http.get('/ai/capabilities')
+    return unwrapApiResponse(response.data)
+  },
+  async previewAction(payload: AiActionPreviewRequest): Promise<AiActionPreview> {
+    const response = await http.post('/ai/actions/preview', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async confirmAction(id: number): Promise<AiActionPreview> {
+    const response = await http.post(`/ai/actions/${id}/confirm`)
+    return unwrapApiResponse(response.data)
+  },
+  async cancelAction(id: number): Promise<{ id: number; status: string }> {
+    const response = await http.post(`/ai/actions/${id}/cancel`)
+    return unwrapApiResponse(response.data)
+  },
+  async workflows(): Promise<Array<Pick<AiWorkflow, 'id' | 'workflowNo' | 'title' | 'status' | 'currentStep'>>> {
+    const response = await http.get('/ai/workflows')
+    return unwrapApiResponse(response.data)
+  },
+  async createWorkflow(payload: { title: string; input?: Record<string, unknown> }): Promise<AiWorkflow> {
+    const response = await http.post('/ai/workflows', payload)
+    return unwrapApiResponse(response.data)
+  },
+  async workflow(id: number): Promise<AiWorkflow> {
+    const response = await http.get(`/ai/workflows/${id}`)
+    return unwrapApiResponse(response.data)
+  },
+  async confirmSafety(id: number): Promise<AiWorkflow> {
+    const response = await http.post(`/ai/workflows/${id}/safety-check`, { confirmedSafe: true })
+    return unwrapApiResponse(response.data)
+  },
+  async cancelWorkflow(id: number): Promise<{ id: number; status: string }> {
+    const response = await http.post(`/ai/workflows/${id}/cancel`)
     return unwrapApiResponse(response.data)
   },
 }

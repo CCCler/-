@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MainLayout from './MainLayout.vue'
 
@@ -45,6 +46,7 @@ describe('MainLayout sidebar', () => {
   it('keeps account actions in the sidebar instead of the topbar', async () => {
     const wrapper = mount(MainLayout, {
       global: {
+        plugins: [createPinia()],
         stubs: {
           ElButton: { template: '<button class="el-button"><slot /></button>' },
           ElIcon: { template: '<i class="el-icon"><slot /></i>' },

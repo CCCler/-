@@ -4,6 +4,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { systemRbacApi } from '../api/system-rbac'
 import { useAuthStore } from '../stores/auth'
 import type { PermissionNode, RbacRole, RbacUser } from '../types/system-rbac'
+import { publishCurrentAiPageFacts } from '../utils/aiPageContext'
 
 const auth=useAuthStore(); const active=ref('users'); const loading=ref(false)
 const users=ref<RbacUser[]>([]), roles=ref<RbacRole[]>([]), totalUsers=ref(0), totalRoles=ref(0)
@@ -18,7 +19,7 @@ const enabledRoles=computed(()=>roles.value.filter(r=>r.status==='enabled'))
 
 async function loadUsers(){const p=await systemRbacApi.users(userQuery);users.value=p.records;totalUsers.value=p.total}
 async function loadRoles(){const p=await systemRbacApi.roles({...roleQuery,size:100});roles.value=p.records;totalRoles.value=p.total}
-async function loadAll(){loading.value=true;try{await Promise.all([loadUsers(),loadRoles()])}finally{loading.value=false}}
+async function loadAll(){loading.value=true;try{await Promise.all([loadUsers(),loadRoles()])}finally{loading.value=false;publishCurrentAiPageFacts({userCount:totalUsers.value,roleCount:totalRoles.value})}}
 function openUser(row?:RbacUser){editingUser.value=row??null;Object.assign(userForm,row?{...row,password:'',roleIds:[]}:{username:'',realName:'',phone:'',email:'',dept:'',userType:'teacher',password:'',roleIds:[]});userDialog.value=true}
 async function saveUser(){const payload={...userForm};if(!payload.password)delete (payload as Partial<typeof payload>).password;if(editingUser.value)await systemRbacApi.updateUser(editingUser.value.id,payload);else await systemRbacApi.createUser(payload);ElMessage.success('用户信息已保存');userDialog.value=false;await loadUsers()}
 async function toggleUser(row:RbacUser){await systemRbacApi.updateUserStatus(row.id,row.status==='enabled'?'disabled':'enabled');ElMessage.success('用户状态已更新');await loadUsers()}

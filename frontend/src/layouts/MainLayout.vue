@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import * as Icons from '@element-plus/icons-vue'
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import AiAssistantPanel from '../components/AiAssistantPanel.vue'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import type { MenuItem } from '../types/api'
+import { collectVisibleTableFacts, subscribeAiPageFacts } from '../utils/aiPageContext'
 
 const app = useAppStore()
 const auth = useAuthStore()
@@ -14,6 +15,9 @@ const router = useRouter()
 
 const sidebarHovering = ref(false)
 const mobileDrawerOpen = ref(false)
+const aiPageFacts = ref<Record<string, unknown>>({})
+const autoAiPageFacts = ref<Record<string, unknown>>({})
+const contentRef = ref<HTMLElement | null>(null)
 const iconMap = Icons as Record<string, unknown>
 
 const title = computed(() => route.meta.title ?? '工作台')
@@ -26,8 +30,42 @@ const aiPageContext = computed(() => ({
   recordSummary: {
     userType: auth.user?.userType,
     permissions: auth.permissions.slice(0, 20),
+    ...autoAiPageFacts.value,
+    ...aiPageFacts.value,
   },
 }))
+
+let unsubscribeAiPageFacts: (() => void) | undefined
+let pageFactsObserver: MutationObserver | undefined
+let pageFactsTimer: ReturnType<typeof setTimeout> | undefined
+
+function refreshAutoAiPageFacts() {
+  if (contentRef.value) autoAiPageFacts.value = collectVisibleTableFacts(contentRef.value)
+}
+
+function scheduleAutoAiPageFacts() {
+  if (pageFactsTimer) clearTimeout(pageFactsTimer)
+  pageFactsTimer = setTimeout(refreshAutoAiPageFacts, 80)
+}
+
+onMounted(() => {
+  unsubscribeAiPageFacts = subscribeAiPageFacts(({ route: factRoute, facts }) => {
+    if (factRoute === route.fullPath) aiPageFacts.value = facts
+  })
+  pageFactsObserver = new MutationObserver(scheduleAutoAiPageFacts)
+  if (contentRef.value) pageFactsObserver.observe(contentRef.value, { childList: true, subtree: true, characterData: true })
+  nextTick(refreshAutoAiPageFacts)
+})
+onBeforeUnmount(() => {
+  unsubscribeAiPageFacts?.()
+  pageFactsObserver?.disconnect()
+  if (pageFactsTimer) clearTimeout(pageFactsTimer)
+})
+watch(() => route.fullPath, () => {
+  aiPageFacts.value = {}
+  autoAiPageFacts.value = {}
+  nextTick(refreshAutoAiPageFacts)
+})
 
 const menuCatalog: MenuItem[] = [
   { path: '/dashboard', title: '工作台', icon: 'DataBoard', permission: 'dashboard:view' },
@@ -217,7 +255,7 @@ function closeMobileDrawer() {
         </div>
       </Transition>
 
-      <section class="lab-content">
+      <section ref="contentRef" class="lab-content">
         <RouterView :key="route.fullPath" />
       </section>
       <AiAssistantPanel :page-context="aiPageContext" />

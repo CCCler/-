@@ -12,6 +12,94 @@ export interface AiChatMessage {
   content: string
 }
 
+export type AiIntent =
+  | 'explain_page'
+  | 'draft_repair'
+  | 'draft_reservation'
+  | 'draft_approval'
+  | 'draft_safety'
+  | 'draft_material'
+  | 'draft_minutes'
+  | 'draft_eln'
+  | 'draft_inspection'
+  | 'analyze_operations'
+
+export interface AiCapabilityAction {
+  intent: AiIntent
+  label: string
+  module?: string
+  prompt: string
+  draft: boolean
+}
+
+export interface AiCapabilityResponse {
+  actions: AiCapabilityAction[]
+}
+
+export interface AiDraft {
+  type: string
+  content: string
+  fields?: Record<string, unknown>
+}
+
+export interface AiAnalysisMetric {
+  name: string
+  value: string | number
+  range: string
+}
+
+export interface AiAnalysis {
+  conclusion: string
+  timeRange: string
+  evidence: AiAnalysisMetric[]
+  risks: string[]
+  suggestions: string[]
+  scopes: string[]
+}
+
+export type AiActionType = 'room_reservation' | 'equipment_borrow' | 'equipment_repair' | 'material_application' | 'safety_event'
+
+export interface AiActionPreviewRequest {
+  actionType: AiActionType
+  fields: Record<string, unknown>
+  workflowId?: number
+  stepKey?: string
+}
+
+export interface AiActionPreview {
+  id: number
+  actionNo: string
+  actionType: AiActionType
+  fields: Record<string, unknown>
+  summary: string
+  status: 'pending_confirmation' | 'completed' | 'cancelled' | 'failed' | 'expired'
+  warnings: string[]
+  result?: Record<string, unknown>
+  businessRef?: string
+}
+
+export interface AiWorkflowStep {
+  id: number
+  stepKey: 'room_reservation' | 'equipment_borrow' | 'material_application' | 'safety_check'
+  stepOrder: number
+  status: string
+  draft: Record<string, unknown>
+  actionAuditId?: number
+  businessRef?: string
+  result?: Record<string, unknown>
+  errorMessage?: string
+}
+
+export interface AiWorkflow {
+  id: number
+  workflowNo: string
+  title: string
+  status: string
+  currentStep: string
+  input: Record<string, unknown>
+  steps: AiWorkflowStep[]
+}
+
 export interface AiPageContext {
   route: string
   title: string
@@ -21,6 +109,7 @@ export interface AiPageContext {
 
 export interface AiChatRequest {
   message: string
+  intent?: AiIntent
   history?: AiChatMessage[]
   pageContext?: AiPageContext
 }
@@ -34,6 +123,10 @@ export interface AiChatResponse {
     completionTokens?: number
     totalTokens?: number
   }
+  intent?: AiIntent
+  draft?: AiDraft
+  warnings?: string[]
+  analysis?: AiAnalysis
 }
 
 export interface PageResult<T> {

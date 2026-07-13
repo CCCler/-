@@ -5,6 +5,7 @@ import { memberCApi } from '../api/modules'
 import MetricCard from '../components/MetricCard.vue'
 import TrendChart from '../components/TrendChart.vue'
 import type { EfficiencyOverview, Metric, TrendPoint } from '../types/api'
+import { publishCurrentAiPageFacts } from '../utils/aiPageContext'
 
 const overview = ref<EfficiencyOverview>()
 const trend = ref<TrendPoint[]>([])
@@ -27,6 +28,7 @@ async function load() {
     const [overviewResult, trendResult] = await Promise.all([memberCApi.efficiencyOverview(), memberCApi.efficiencyTrend()])
     overview.value = overviewResult
     trend.value = trendResult
+    publishCurrentAiPageFacts({ summary: overviewResult.summary, snapshotDate: overviewResult.snapshotDate, trend: trendResult.slice(-12) })
   } finally {
     loading.value = false
   }

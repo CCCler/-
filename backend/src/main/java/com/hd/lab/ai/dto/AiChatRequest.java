@@ -11,10 +11,15 @@ public record AiChatRequest(
     @NotBlank
     @Size(max = 2000)
     String message,
+    String intent,
     @Valid
     List<ChatMessage> history,
     PageContext pageContext
 ) {
+
+    public AiChatRequest(String message, List<ChatMessage> history, PageContext pageContext) {
+        this(message, null, history, pageContext);
+    }
 
     public record ChatMessage(
         String role,

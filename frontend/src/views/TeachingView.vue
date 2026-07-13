@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { memberCApi } from '../api/modules'
 import { useAuthStore } from '../stores/auth'
 import type { ExperimentSubmission, ExperimentTask, PageResult } from '../types/api'
+import { publishCurrentAiPageFacts } from '../utils/aiPageContext'
 
 const auth = useAuthStore()
 const loading = ref(false)
@@ -27,6 +28,12 @@ async function load() {
     const [taskResult, submissionResult] = await Promise.all([memberCApi.experimentTasks(), memberCApi.experimentSubmissions()])
     tasks.value = taskResult
     submissions.value = submissionResult
+    publishCurrentAiPageFacts({
+      taskTotal: taskResult.total,
+      submissionTotal: submissionResult.total,
+      visibleTasks: taskResult.records.slice(0, 10).map(({ taskNo, title, courseName, roomName, deadline, status }) => ({ taskNo, title, courseName, roomName, deadline, status })),
+      visibleSubmissions: submissionResult.records.slice(0, 10).map(({ taskTitle, status }) => ({ taskTitle, status })),
+    })
   } finally {
     loading.value = false
   }

@@ -5,6 +5,7 @@ import { memberCApi } from '../api/modules'
 import TrendChart from '../components/TrendChart.vue'
 import { useAuthStore } from '../stores/auth'
 import type { IotRealtime, TrendPoint } from '../types/api'
+import { publishCurrentAiPageFacts } from '../utils/aiPageContext'
 
 const auth = useAuthStore()
 const roomCode = ref('LAB-B402')
@@ -31,6 +32,11 @@ async function load() {
     const [realtimeResult, historyResult] = await Promise.all([memberCApi.iotRealtime(roomCode.value), memberCApi.iotHistory('temperature')])
     realtime.value = realtimeResult
     history.value = historyResult
+    publishCurrentAiPageFacts({
+      roomCode: roomCode.value,
+      realtimeMetrics: realtimeResult.metrics.slice(0, 10).map(({ metric, value, unit, alarmFlag }) => ({ metric, value, unit, alarmFlag })),
+      recentTrend: historyResult.slice(-7),
+    })
     ElMessage.success('环境数据已刷新')
   } finally {
     loading.value = false
