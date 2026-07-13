@@ -37,6 +37,11 @@ DROP TABLE IF EXISTS experiment_submission;
 DROP TABLE IF EXISTS experiment_task;
 DROP TABLE IF EXISTS course;
 DROP TABLE IF EXISTS rectification_task;
+DROP TABLE IF EXISTS hygiene_rectification;
+DROP TABLE IF EXISTS hygiene_score;
+DROP TABLE IF EXISTS duty_checkin;
+DROP TABLE IF EXISTS duty_schedule;
+DROP TABLE IF EXISTS duty_area;
 DROP TABLE IF EXISTS safety_event;
 DROP TABLE IF EXISTS threshold_rule;
 DROP TABLE IF EXISTS sensor_reading;
@@ -389,6 +394,42 @@ CREATE TABLE rectification_task (
   INDEX idx_rectification_owner_status (owner_id, status),
   INDEX idx_rectification_deadline (deadline, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='整改任务表';
+
+CREATE TABLE duty_area (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(128) NOT NULL, location VARCHAR(255) NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'enabled', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, deleted TINYINT NOT NULL DEFAULT 0,
+  CONSTRAINT uk_duty_area_name UNIQUE (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='卫生值日区域表';
+
+CREATE TABLE duty_schedule (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, schedule_no VARCHAR(64) NOT NULL, area_id BIGINT NOT NULL, user_id BIGINT NOT NULL,
+  duty_date DATE NOT NULL, status VARCHAR(32) NOT NULL DEFAULT 'scheduled', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, created_by BIGINT NULL, updated_by BIGINT NULL,
+  deleted TINYINT NOT NULL DEFAULT 0, CONSTRAINT uk_duty_schedule_no UNIQUE (schedule_no),
+  CONSTRAINT uk_duty_area_user_date UNIQUE (area_id, user_id, duty_date), INDEX idx_duty_schedule_date_status (duty_date, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='卫生值日排班表';
+
+CREATE TABLE duty_checkin (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, schedule_id BIGINT NOT NULL, photo_url VARCHAR(500) NOT NULL, remark VARCHAR(500) NULL,
+  checked_in_at DATETIME NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, created_by BIGINT NULL,
+  deleted TINYINT NOT NULL DEFAULT 0, CONSTRAINT uk_duty_checkin_schedule UNIQUE (schedule_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='卫生值日打卡表';
+
+CREATE TABLE hygiene_score (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, schedule_id BIGINT NOT NULL, inspector_id BIGINT NOT NULL, score DECIMAL(5,2) NOT NULL,
+  comment VARCHAR(1000) NULL, result VARCHAR(32) NOT NULL, scored_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, created_by BIGINT NULL, deleted TINYINT NOT NULL DEFAULT 0,
+  CONSTRAINT uk_hygiene_score_schedule UNIQUE (schedule_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='卫生检查评分表';
+
+CREATE TABLE hygiene_rectification (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, task_no VARCHAR(64) NOT NULL, schedule_id BIGINT NOT NULL, owner_id BIGINT NOT NULL,
+  description VARCHAR(1000) NOT NULL, deadline DATE NOT NULL, status VARCHAR(32) NOT NULL DEFAULT 'pending',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  created_by BIGINT NULL, deleted TINYINT NOT NULL DEFAULT 0, CONSTRAINT uk_hygiene_rectification_no UNIQUE (task_no),
+  INDEX idx_hygiene_rectification_owner (owner_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='卫生整改任务表';
 
 CREATE TABLE course (
   id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '课程ID',

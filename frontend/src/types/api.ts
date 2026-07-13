@@ -263,7 +263,7 @@ export interface ReportExportPayload {
   date?: string
 }
 
-export type ExtensionModuleKey = 'sample' | 'eln' | 'research' | 'panorama' | 'integration' | 'deployment'
+export type ExtensionModuleKey = 'sample' | 'eln' | 'research' | 'panorama' | 'integration' | 'deployment' | 'duty'
 
 
 export type ExtensionStatus = string

@@ -308,6 +308,34 @@ export const extensionApi = {
     const response = await http.get('/system/nodes')
     return unwrapApiResponse(response.data)
   },
+  async dutyAreas(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/duty/areas')).data)
+  },
+  async dutySchedules(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/duty/schedules')).data)
+  },
+  async createDutySchedule(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.post('/duty/schedules', payload)).data)
+  },
+  async dutyCheckins(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/duty/checkins')).data)
+  },
+  async createDutyCheckin(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.post('/duty/checkins', payload)).data)
+  },
+  async uploadDutyPhoto(file: File): Promise<{ photoUrl: string }> {
+    const form = new FormData(); form.append('file', file)
+    return unwrapApiResponse((await http.post('/duty/photos', form)).data)
+  },
+  async hygieneScores(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/hygiene/scores')).data)
+  },
+  async createHygieneScore(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.post('/hygiene/scores', payload)).data)
+  },
+  async hygieneRectifications(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/hygiene/rectifications')).data)
+  },
 }
 
 export const authApi = {

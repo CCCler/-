@@ -55,7 +55,8 @@ public class SecurityConfig {
                             "/api/auth/register",
                             "/api/health",
                             "/api/open/**",
-                            "/api/eln/files/**"
+                            "/api/eln/files/**",
+                            "/api/duty/photos/**"
                     ).permitAll()
                     .requestMatchers(
                             HttpMethod.GET,

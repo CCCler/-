@@ -6,6 +6,7 @@ import ResearchWorkspace from '../components/ResearchWorkspace.vue'
 import DeploymentSupportWorkspace from '../components/DeploymentSupportWorkspace.vue'
 import ExtensionSamplePanel from '../components/ExtensionSamplePanel.vue'
 import ExtensionElnPanel from '../components/ExtensionElnPanel.vue'
+import DutyHygienePanel from '../components/DutyHygienePanel.vue'
 import { useAuthStore } from '../stores/auth'
 import type { ApiClient, ApiLog, ApiToken, DataDictionary, ExtensionModuleKey, ExtensionModuleOverview, SensorReadingPayload } from '../types/api'
 
@@ -200,6 +201,7 @@ watch(visibleModules, (items) => {
         <template v-else>
         <ExtensionSamplePanel v-if="activeModule.key === 'sample'" />
         <ExtensionElnPanel v-if="activeModule.key === 'eln'" />
+        <DutyHygienePanel v-if="activeModule.key === 'duty'" />
 
         <div v-if="activeModule.key === 'integration'" class="integration-workbench">
           <div class="extension-section-title">对接管理</div>
