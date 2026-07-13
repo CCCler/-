@@ -1,14 +1,21 @@
 server:
   port: 8080
+  forward-headers-strategy: framework
 
 spring:
   application:
     name: lab-management-backend
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/lab_management?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: 12341234
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
   servlet:
     multipart:
       max-file-size: 50MB
@@ -21,10 +28,20 @@ mybatis-plus:
     banner: false
 
 app:
+  face:
+    service-url: ${FACE_SERVICE_URL:http://localhost:8090}
+    similarity-threshold: ${FACE_SIMILARITY_THRESHOLD:0.363}
+    embedding-key: ${FACE_EMBEDDING_KEY_BASE64:}
+    connect-timeout-ms: ${FACE_SERVICE_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${FACE_SERVICE_READ_TIMEOUT_MS:5000}
+    max-failures: ${FACE_MAX_FAILURES:5}
+    lock-seconds: ${FACE_LOCK_SECONDS:900}
+    rate-limit: ${FACE_RATE_LIMIT:10}
+    rate-window-seconds: ${FACE_RATE_WINDOW_SECONDS:60}
   qrcode:
     frontend-base-url: http://192.168.60.28:5173
   jwt:
-    secret: lab-management-jwt-secret-key-please-change-2026
+    secret: ${JWT_SECRET}
     expiration-seconds: 86400
 
 deepseek:

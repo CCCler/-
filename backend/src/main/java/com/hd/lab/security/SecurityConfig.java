@@ -52,6 +52,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(authorize -> authorize
                     .requestMatchers(
                             "/api/auth/login",
+                            "/api/auth/face/verify",
+                            "/api/auth/face/enroll/initial",
                             "/api/auth/register",
                             "/api/health",
                             "/api/open/**",

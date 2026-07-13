@@ -37,14 +37,17 @@ public class AuthService {
     private final SysUserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final LoginAuditService loginAuditService;
+    private final FaceTicketService faceTicketService;
 
     public AuthService(AuthenticationManager authenticationManager, JwtService jwtService, SysUserMapper userMapper,
-                       PasswordEncoder passwordEncoder, LoginAuditService loginAuditService) {
+                       PasswordEncoder passwordEncoder, LoginAuditService loginAuditService,
+                       FaceTicketService faceTicketService) {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.loginAuditService = loginAuditService;
+        this.faceTicketService = faceTicketService;
     }
 
     @Transactional
@@ -70,16 +73,14 @@ public class AuthService {
         update.setLastLoginAt(LocalDateTime.now());
         userMapper.updateById(update);
 
-        String token = jwtService.generateToken(loginUser);
         loginAuditService.recordSuccess(loginUser, currentRequest());
-        return new LoginResponse(
-            token,
-            "Bearer",
-            jwtService.getExpirationSeconds(),
-            UserProfileResponse.from(loginUser),
-            loginUser.getRoles(),
-            loginUser.getPermissions()
-        );
+        if (loginUser.getRoles().contains("ROLE_ADMIN")) {
+            FaceTicketService.IssuedChallenge challenge = faceTicketService.create(loginUser);
+            return LoginResponse.faceChallenge(challenge.ticket(), challenge.livenessAction(), FaceTicketService.TTL_SECONDS);
+        }
+        String token = jwtService.generateToken(loginUser);
+        return LoginResponse.authenticated(token, jwtService.getExpirationSeconds(), UserProfileResponse.from(loginUser),
+            loginUser.getRoles(), loginUser.getPermissions());
     }
 
     private jakarta.servlet.http.HttpServletRequest currentRequest() {

@@ -1,0 +1,5 @@
+app:
+  face:
+    mock:
+      success: ${FACE_MOCK_SUCCESS:true}
+      similarity-score: ${FACE_MOCK_SIMILARITY_SCORE:0.99}
