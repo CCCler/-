@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
+import ElementPlus, { ElMessage } from 'element-plus'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +16,7 @@ const apiMocks = vi.hoisted(() => ({
   createReservation: vi.fn(),
   roomCalendar: vi.fn(),
   materialItems: vi.fn(),
+  createMaterialApplication: vi.fn(),
   approveMaterialApplication: vi.fn(),
   generateQRCode: vi.fn(),
 }))
@@ -51,6 +52,7 @@ vi.mock('../api/modules', () => ({
   },
   memberCApi: {
     materialItems: apiMocks.materialItems,
+    createMaterialApplication: apiMocks.createMaterialApplication,
     approveMaterialApplication: apiMocks.approveMaterialApplication,
   },
 }))
@@ -151,6 +153,7 @@ describe('BusinessListView', () => {
     apiMocks.createReservation.mockReset()
     apiMocks.roomCalendar.mockReset()
     apiMocks.materialItems.mockReset()
+    apiMocks.createMaterialApplication.mockReset()
     apiMocks.approveMaterialApplication.mockReset()
     apiMocks.generateQRCode.mockReset()
     apiMocks.list.mockResolvedValue(makePage('available'))
@@ -159,6 +162,7 @@ describe('BusinessListView', () => {
     apiMocks.createReservation.mockResolvedValue({ id: 1, status: 'pending' })
     apiMocks.roomCalendar.mockResolvedValue([])
     apiMocks.materialItems.mockResolvedValue(makeMaterialPage())
+    apiMocks.createMaterialApplication.mockResolvedValue({ id: 14, applyNo: 'MA-014' })
     apiMocks.approveMaterialApplication.mockResolvedValue({ id: 1, status: 'approved' })
     apiMocks.generateQRCode.mockResolvedValue('blob:qrcode')
     authState.userType = 'admin'
@@ -529,6 +533,45 @@ describe('BusinessListView', () => {
     expect(wrapper.find('.material-item-select').exists()).toBe(true)
     expect(wrapper.find('.material-item-select').classes()).toContain('lab-glass-select')
     expect(wrapper.text()).toContain('MAT-003 / 硫酸铜')
+  })
+
+  it('reports a submitted material application accurately when the follow-up list refresh fails', async () => {
+    if (routeState.current) {
+      routeState.current.meta.title = 'Materials'
+      routeState.current.meta.module = 'materials'
+    }
+    apiMocks.list
+      .mockResolvedValueOnce(makePage('pending'))
+      .mockRejectedValueOnce(new Error('服务器内部错误'))
+    const success = vi.spyOn(ElMessage, 'success')
+    const warning = vi.spyOn(ElMessage, 'warning')
+    const error = vi.spyOn(ElMessage, 'error')
+
+    const wrapper = mount(BusinessListView, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          PermissionButton: { template: '<button class="create-button" @click="$emit(\'click\')"><slot /></button>' },
+          SearchPanel: { template: '<form><slot /></form>' },
+          StatusTag: { template: '<span />' },
+        },
+      },
+    })
+
+    await flushPromises()
+    await wrapper.find('.create-button').trigger('click')
+    await flushPromises()
+    await wrapper.find('.create-submit-button').trigger('click')
+    await flushPromises()
+
+    expect(apiMocks.createMaterialApplication).toHaveBeenCalledWith({
+      materialId: 3,
+      quantity: 1,
+      purpose: '教学实验领用',
+    })
+    expect(success).not.toHaveBeenCalledWith('耗材申请已提交')
+    expect(error).not.toHaveBeenCalled()
+    expect(warning).toHaveBeenCalledWith('耗材申请已提交，但列表刷新失败，请手动刷新')
   })
 
   it('ignores stale list responses after switching business modules', async () => {

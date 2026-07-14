@@ -25,6 +25,18 @@ class MemberCServiceTest {
     private final MemberCService service = new MemberCService(jdbcTemplate);
 
     @Test
+    void studentMaterialApplicationQueryKeepsFilterSeparatedFromOrderBy() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(0L);
+        when(jdbcTemplate.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+
+        service.listMaterialApplications(1, 10, studentLoginUser(4L));
+
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).queryForList(sql.capture(), any(Object[].class));
+        assertThat(sql.getValue()).contains("a.applicant_id = ? ORDER BY");
+    }
+
+    @Test
     void approvingMaterialApplicationDeductsBatchStockAndWritesStockFlow() {
         Map<String, Object> application = new LinkedHashMap<>();
         application.put("id", 5L);
@@ -170,5 +182,15 @@ class MemberCServiceTest {
         user.setUserType("admin");
         user.setStatus("enabled");
         return new LoginUser(user, List.of(), List.of());
+    }
+
+    private static LoginUser studentLoginUser(Long userId) {
+        SysUser user = new SysUser();
+        user.setId(userId);
+        user.setUsername("student");
+        user.setRealName("Student");
+        user.setUserType("student");
+        user.setStatus("enabled");
+        return new LoginUser(user, List.of("ROLE_STUDENT"), List.of("material:view"));
     }
 }

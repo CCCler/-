@@ -644,6 +644,7 @@ async function submitCreate() {
     return
   }
   actionLoading.value = true
+  let materialApplicationSubmitted = false
   try {
     if (moduleName.value === 'equipment') {
       if (!currentRow.value) return
@@ -719,12 +720,19 @@ async function submitCreate() {
         quantity: materialForm.quantity,
         purpose: materialForm.purpose,
       })
-      ElMessage.success('耗材申请已提交')
+      materialApplicationSubmitted = true
     }
     createVisible.value = false
     if (moduleName.value !== 'rooms') {
-      await load()
+      try {
+        await load()
+      } catch (error) {
+        if (!materialApplicationSubmitted) throw error
+        ElMessage.warning('耗材申请已提交，但列表刷新失败，请手动刷新')
+        return
+      }
     }
+    if (materialApplicationSubmitted) ElMessage.success('耗材申请已提交')
   } catch (error) {
     ElMessage.error(getErrorMessage(error, '提交失败，请稍后重试'))
   } finally {

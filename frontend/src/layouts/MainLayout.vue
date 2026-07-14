@@ -95,8 +95,8 @@ const menuCatalog: MenuItem[] = [
 ]
 
 const availableMenus = computed(() => {
-  if (auth.menus.length) return auth.menus
-  return menuCatalog.filter((menu) => !menu.permission || auth.can(menu.permission))
+  const menus = auth.menus.length ? auth.menus : menuCatalog
+  return menus.filter((menu) => !menu.permission || auth.can(menu.permission))
 })
 
 const navGroups = computed(() => {
