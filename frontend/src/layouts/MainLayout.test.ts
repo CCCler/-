@@ -69,7 +69,7 @@ describe('MainLayout sidebar', () => {
     expect(wrapper.text()).toContain('教学总览')
     expect(wrapper.text()).toContain('实验任务管理')
     expect(wrapper.text()).toContain('实验报告提交')
-    expect(wrapper.text()).toContain('实验预约排课')
+    expect(wrapper.text()).not.toContain('实验预约排课')
     expect(wrapper.text()).toContain('教学数据分析')
     expect(wrapper.text()).not.toContain('教学管理')
 

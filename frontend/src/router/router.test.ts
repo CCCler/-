@@ -46,7 +46,6 @@ describe('router guard', () => {
       '/teaching/tasks/:id',
       '/teaching/submissions',
       '/teaching/reviews/:id',
-      '/teaching/reservations',
       '/teaching/process/:id',
       '/teaching/dashboard',
       '/teaching/analytics',
@@ -57,5 +56,11 @@ describe('router guard', () => {
     const teachingEntry = router.getRoutes().find((route) => route.path === '/teaching')
 
     expect(teachingEntry?.redirect).toBe('/teaching/dashboard')
+  })
+
+  it('does not register the retired teaching reservation page', () => {
+    const reservationRoute = router.getRoutes().find((route) => route.path === '/teaching/reservations')
+
+    expect(reservationRoute).toBeUndefined()
   })
 })

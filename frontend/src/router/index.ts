@@ -56,7 +56,6 @@ export const routes: RouteRecordRaw[] = [
       { path: 'teaching/tasks/:id', component: lazyView('../views/teaching/TeachingTaskDetailView.vue'), meta: { title: '实验任务详情', permissions: ['teaching:task:view', 'teaching:view', 'room:view'] } },
       { path: 'teaching/submissions', component: lazyView('../views/teaching/TeachingSubmissionManagementView.vue'), meta: { title: '实验报告提交', permissions: ['teaching:submission:submit', 'teaching:submission:view'] } },
       { path: 'teaching/reviews/:id', component: lazyView('../views/teaching/TeachingReviewView.vue'), meta: { title: '教师批阅', permissions: ['teaching:review:view', 'teaching:review:manage'] } },
-      { path: 'teaching/reservations', component: lazyView('../views/teaching/TeachingReservationView.vue'), meta: { title: '实验预约排课', permissions: ['teaching:reservation:view', 'teaching:reservation:create', 'teaching:reservation:approve'] } },
       { path: 'teaching/process/:id', component: lazyView('../views/teaching/TeachingProcessView.vue'), meta: { title: '实验过程记录', permissions: ['teaching:process:view', 'teaching:process:start', 'teaching:process:manage'] } },
       { path: 'materials', component: lazyView('../views/BusinessListView.vue'), meta: { title: '耗材药剂', module: 'materials', permission: 'material:view' } },
       { path: 'efficiency', component: lazyView('../views/EfficiencyView.vue'), meta: { title: '效能管理', permission: 'efficiency:view' } },
