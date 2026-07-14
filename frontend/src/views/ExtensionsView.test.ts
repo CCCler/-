@@ -57,7 +57,7 @@ describe('ExtensionsView', () => {
     expect(wrapper.text()).not.toContain('接口清单')
   })
 
-  it('keeps only the sample business workspace without extension documentation or duplicate table', async () => {
+  it('does not duplicate the sample workspace after it moved to a standalone route', async () => {
     apiMocks.modules.mockResolvedValue([{
       key: 'sample',
       name: '样品送检',
@@ -79,7 +79,8 @@ describe('ExtensionsView', () => {
     })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('样品业务工作台')
+    expect(wrapper.text()).toContain('扩展业务工作台')
+    expect(wrapper.text()).not.toContain('样品业务工作台')
     expect(wrapper.text()).not.toContain('参与角色')
     expect(wrapper.text()).not.toContain('核心数据表')
     expect(wrapper.text()).not.toContain('典型流程')
@@ -124,7 +125,8 @@ describe('ExtensionsView', () => {
     })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('样品送检')
-    expect(wrapper.text()).not.toContain('3D 全景展示')
+    const navigation = wrapper.find('.extension-tabs').text()
+    expect(navigation).not.toContain('样品送检')
+    expect(navigation).not.toContain('3D 全景展示')
   })
 })
