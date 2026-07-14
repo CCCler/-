@@ -41,21 +41,21 @@ public interface BusinessMapper {
                  SELECT CONCAT(eb.borrow_no, ' / ', eb.purpose, ' / ',
                    DATE_FORMAT(eb.start_time, '%Y-%m-%d %H:%i'), '-', DATE_FORMAT(eb.end_time, '%H:%i'))
                  FROM equipment_borrow eb
-                 WHERE eb.deleted = 0 AND eb.equipment_id = e.id
+                 WHERE eb.deleted = 0 AND eb.equipment_id = e.id AND eb.end_time > NOW()
                  ORDER BY eb.created_at DESC
                  LIMIT 1
                ) AS latestBorrowSummary,
                (
                  SELECT eb.borrow_no
                  FROM equipment_borrow eb
-                 WHERE eb.deleted = 0 AND eb.equipment_id = e.id
+                 WHERE eb.deleted = 0 AND eb.equipment_id = e.id AND eb.end_time > NOW()
                  ORDER BY eb.created_at DESC
                  LIMIT 1
                ) AS latestBorrowNo,
                (
                  SELECT eb.status
                  FROM equipment_borrow eb
-                 WHERE eb.deleted = 0 AND eb.equipment_id = e.id
+                 WHERE eb.deleted = 0 AND eb.equipment_id = e.id AND eb.end_time > NOW()
                  ORDER BY eb.created_at DESC
                  LIMIT 1
                ) AS latestBorrowStatus
@@ -166,21 +166,21 @@ public interface BusinessMapper {
                  SELECT CONCAT(rr.reservation_no, ' / ', rr.purpose, ' / ',
                    DATE_FORMAT(rr.start_time, '%Y-%m-%d %H:%i'), '-', DATE_FORMAT(rr.end_time, '%H:%i'))
                  FROM room_reservation rr
-                 WHERE rr.deleted = 0 AND rr.room_id = r.id
+                 WHERE rr.deleted = 0 AND rr.room_id = r.id AND rr.end_time > NOW()
                  ORDER BY rr.created_at DESC
                  LIMIT 1
                ) AS latestReservationSummary,
                (
                  SELECT rr.reservation_no
                  FROM room_reservation rr
-                 WHERE rr.deleted = 0 AND rr.room_id = r.id
+                 WHERE rr.deleted = 0 AND rr.room_id = r.id AND rr.end_time > NOW()
                  ORDER BY rr.created_at DESC
                  LIMIT 1
                ) AS latestReservationNo,
                (
                  SELECT rr.status
                  FROM room_reservation rr
-                 WHERE rr.deleted = 0 AND rr.room_id = r.id
+                 WHERE rr.deleted = 0 AND rr.room_id = r.id AND rr.end_time > NOW()
                  ORDER BY rr.created_at DESC
                  LIMIT 1
                ) AS latestReservationStatus
@@ -271,7 +271,7 @@ public interface BusinessMapper {
                approve_time AS approveTime,
                reject_reason AS rejectReason
         FROM room_reservation
-        WHERE deleted = 0 AND room_id = #{roomId}
+        WHERE deleted = 0 AND room_id = #{roomId} AND end_time > NOW()
         ORDER BY start_time DESC
         """)
     List<Map<String, Object>> selectRoomCalendar(@Param("roomId") Long roomId);
@@ -292,6 +292,7 @@ public interface BusinessMapper {
         LEFT JOIN sys_user su ON su.id = rr.applicant_id
         WHERE rr.deleted = 0
           AND rr.status = 'pending'
+          AND rr.end_time > NOW()
           AND (#{roomId} IS NULL OR rr.room_id = #{roomId})
         ORDER BY rr.created_at DESC
         """)
@@ -425,10 +426,29 @@ public interface BusinessMapper {
         LEFT JOIN sys_user su ON su.id = eb.applicant_id
         WHERE eb.deleted = 0
           AND eb.status = 'pending'
+          AND eb.end_time > NOW()
           AND (#{equipmentId} IS NULL OR eb.equipment_id = #{equipmentId})
         ORDER BY eb.created_at DESC
         """)
     List<Map<String, Object>> selectPendingBorrows(@Param("equipmentId") Long equipmentId);
+
+    @Update("""
+        UPDATE room_reservation
+        SET deleted = 1,
+            updated_at = NOW()
+        WHERE deleted = 0
+          AND end_time <= NOW()
+        """)
+    int deleteExpiredReservations();
+
+    @Update("""
+        UPDATE equipment_borrow
+        SET deleted = 1,
+            updated_at = NOW()
+        WHERE deleted = 0
+          AND end_time <= NOW()
+        """)
+    int deleteExpiredBorrows();
 
     @Insert("""
         INSERT INTO room_reservation
