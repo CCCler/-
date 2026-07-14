@@ -56,6 +56,7 @@ public class SecurityConfig {
                             "/api/auth/face/enroll/initial",
                             "/api/auth/register",
                             "/api/health",
+                            "/actuator/health",
                             "/api/open/**",
                             "/api/eln/files/**",
                             "/api/duty/photos/**"

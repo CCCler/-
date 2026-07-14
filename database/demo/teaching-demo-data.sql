@@ -49,7 +49,7 @@ SET @demo_room_id := (
   JOIN sys_user_role manager_user_role ON manager_user_role.user_id=manager_user.id
   JOIN sys_role manager_role
     ON manager_role.id=manager_user_role.role_id
-   AND manager_role.role_code='ROLE_LAB_MANAGER'
+   AND manager_role.role_code IN ('ROLE_LAB_MANAGER','ROLE_ADMIN')
    AND manager_role.status='enabled'
    AND manager_role.deleted=0
   JOIN lab_equipment e

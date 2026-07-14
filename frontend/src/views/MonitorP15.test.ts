@@ -10,7 +10,7 @@ vi.mock('echarts', () => ({ init: () => ({ setOption: vi.fn(), resize: vi.fn(), 
 
 describe('P1.5 monitor views', () => {
   beforeEach(() => {
-    api.dashboard.mockResolvedValue({ laboratoryCount: 2, onlineDeviceCount: 1, alarmCount: 0, energyToday: 5, systemHealth: 90, laboratories: [], deviceRanking: [], alarmTrend: [], energyTrend: [], environmentStatus: [] })
+    api.dashboard.mockResolvedValue({ laboratoryCount: 2, onlineDeviceCount: 1, alarmCount: 0, energyToday: 5, systemHealth: 90, laboratories: [], deviceRanking: [], alarmTrend: [], energyTrend: Array.from({ length: 7 }, (_, index) => ({ label: `2026-07-${String(index + 8).padStart(2, '0')}`, value: index + 1 })), environmentStatus: [] })
     api.map.mockResolvedValue({ summary: { total: 1, normal: 1 }, buildings: [{ value: 'BUILDING-A' }], floors: [{ value: '3F' }], updateTime: '2026-07-12T10:30:25', laboratories: [{ id: 1, laboratory_id: 1, room_code: 'A201', name: 'A201实验室', building_id: 'BUILDING-A', floor: '3F', runtime_status: 'NORMAL', coordinate_x: 10, coordinate_y: 10, width: 20, height: 20, online_device_count: 1, device_total_count: 2, running_device_count: 1, fault_device_count: 0, alarm_count: 0, temperature: null, humidity: null, utilization_rate: null, last_report_time: null }] })
     api.mapDetail.mockResolvedValue({ name: 'A201', occupancy: { occupancy_status: 'UNKNOWN' } })
   })
@@ -21,6 +21,10 @@ describe('P1.5 monitor views', () => {
     expect(api.map).toHaveBeenCalled()
     expect(wrapper.text()).toContain('智慧实验室运行监控中心')
     expect(wrapper.text()).toContain('A201实验室')
+    expect(wrapper.text()).not.toMatch(/[📍🚨⚠🌡📊📈⚡🔧]/u)
+    await wrapper.get('.room').trigger('click')
+    await flushPromises()
+    expect(api.mapDetail).toHaveBeenCalledWith(1)
     wrapper.unmount()
   })
 })

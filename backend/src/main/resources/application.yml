@@ -55,3 +55,12 @@ deepseek:
   timeout-seconds: 20
   max-input-length: 2000
   max-output-tokens: 800
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

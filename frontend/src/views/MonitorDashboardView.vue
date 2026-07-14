@@ -132,7 +132,7 @@ onBeforeUnmount(() => {
         <p>SMART LAB OPERATION CENTER</p>
         <span class="screen-header__clock">{{ clock }}</span>
       </div>
-      <div class="screen-header__actions"><span class="system-live"><i /> SYSTEM ONLINE</span><button class="screen-header__btn" @click="fullscreen">⛶ 全屏</button></div>
+      <div class="screen-header__actions"><span class="system-live"><i /> SYSTEM ONLINE</span><button class="screen-header__btn" @click="fullscreen">全屏</button></div>
     </header>
 
     <!-- KPI Cards -->
@@ -151,13 +151,13 @@ onBeforeUnmount(() => {
     <div class="dashboard-grid">
       <!-- 实验室状态分布 (spans 2 cols) -->
       <section class="panel panel--map">
-        <h3 class="panel__title">📍 实验室状态分布</h3>
+        <h3 class="panel__title">实验室状态分布</h3>
         <LaboratoryMapPanel />
       </section>
 
       <!-- 告警滚动 + 风险排行 -->
       <section class="panel">
-        <h3 class="panel__title"><span>🚨 最新告警</span><small><i class="live-dot"/> LIVE</small></h3>
+        <h3 class="panel__title"><span>最新告警</span><small><i class="live-dot"/> LIVE</small></h3>
         <div class="alarm-list">
           <div v-for="a in data.recentAlarms" :key="a.alarm_no" class="alarm-item" :class="alarmLevelClass(a.alarm_level)">
             <i class="alarm-item__node" />
@@ -167,7 +167,7 @@ onBeforeUnmount(() => {
           <el-empty v-if="!data.recentAlarms?.length" description="无告警" :image-size="60" />
         </div>
 
-        <h3 class="panel__title" style="margin-top:20px">⚠️ 设备风险 TOP5</h3>
+        <h3 class="panel__title" style="margin-top:20px">设备风险 TOP5</h3>
         <div class="risk-list">
           <div v-for="(d,index) in (data.deviceRanking ?? []).slice(0, 5)" :key="d.device_id" class="risk-item">
             <b class="risk-item__rank" :class="{top:index<3}">{{ index + 1 }}</b>
@@ -183,7 +183,7 @@ onBeforeUnmount(() => {
 
       <!-- 环境状态 + 利用率 -->
       <section class="panel">
-        <h3 class="panel__title">🌡️ 环境状态</h3>
+        <h3 class="panel__title">环境状态</h3>
         <div class="env-status" v-if="data.environmentStatus?.length">
           <div v-for="e in data.environmentStatus" :key="e.status" class="env-item" :style="{ borderLeftColor: statusColor(e.status) }">
             <span class="env-item__label">{{ { NORMAL: '正常', ABNORMAL: '异常', WARNING: '预警' }[e.status as string] ?? e.status }}</span>
@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
         </div>
         <el-empty v-else description="暂无环境数据" :image-size="60" />
 
-        <h3 class="panel__title" style="margin-top:20px">📊 利用率排行</h3>
+        <h3 class="panel__title" style="margin-top:20px">利用率排行</h3>
         <div class="util-list">
           <div v-for="r in (data.utilizationRanking ?? []).slice(0, 5)" :key="r.name" class="util-item">
             <span class="util-item__name">{{ r.name }}</span>
@@ -206,15 +206,15 @@ onBeforeUnmount(() => {
 
       <!-- Charts row -->
       <section class="panel">
-        <h3 class="panel__title">📈 告警趋势</h3>
+        <h3 class="panel__title">告警趋势</h3>
         <div ref="alarmEl" class="chart" />
       </section>
       <section class="panel panel--energy">
-        <h3 class="panel__title"><span>⚡ 能耗趋势 · 近7日</span><small :class="{'is-refreshing':loading}">刷新 {{ lastRefresh || '--' }}</small></h3>
+        <h3 class="panel__title"><span>能耗趋势 · 近7日</span><small :class="{'is-refreshing':loading}">刷新 {{ lastRefresh || '--' }}</small></h3>
         <div ref="energyEl" class="chart" />
       </section>
       <section class="panel">
-        <h3 class="panel__title">🔧 设备运行</h3>
+        <h3 class="panel__title">设备运行</h3>
         <div ref="deviceEl" class="chart" />
       </section>
     </div>
