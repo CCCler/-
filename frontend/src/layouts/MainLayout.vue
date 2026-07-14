@@ -86,6 +86,7 @@ const menuCatalog: MenuItem[] = [
   { path: '/monitor/reports', title: '运行报表', icon: 'Document' },
   { path: '/monitor/dashboard', title: '监控大屏', icon: 'FullScreen' },
   { path: '/monitor/analysis', title: '智能分析', icon: 'MagicStick' },
+  { path: '/teaching/safety-access', title: '安全准入资格', icon: 'Finished', permission: 'teaching:safety-access:view' },
   { path: '/extensions', title: '扩展模块', icon: 'Connection' },
   { path: '/extensions/panorama', title: '3D 全景展示', icon: 'View' },
   { path: '/sample', title: '样品送检', icon: 'Tickets' },
@@ -107,6 +108,7 @@ const navGroups = computed(() => {
       name: '教学科研',
       paths: [
         '/teaching/dashboard',
+        '/teaching/safety-access',
         '/teaching/tasks',
         '/teaching/submissions',
         '/teaching/analytics',
