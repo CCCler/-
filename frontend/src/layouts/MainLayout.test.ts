@@ -10,6 +10,14 @@ const appState = vi.hoisted(() => ({
 
 const authState = vi.hoisted(() => ({
   logout: vi.fn(),
+  userType: 'admin',
+  permissions: [
+    'dashboard:view',
+    'teaching:statistics:view',
+    'teaching:task:view',
+    'teaching:submission:view',
+  ],
+  menus: [] as Array<{ path: string; title: string; icon: string; permission?: string }>,
 }))
 
 vi.mock('../stores/app', () => ({
@@ -18,10 +26,10 @@ vi.mock('../stores/app', () => ({
 
 vi.mock('../stores/auth', () => ({
   useAuthStore: () => ({
-    user: { realName: '测试管理员' },
-    permissions: ['dashboard:view'],
-    menus: [],
-    can: () => true,
+    user: { realName: '测试管理员', userType: authState.userType },
+    get permissions() { return authState.permissions },
+    get menus() { return authState.menus },
+    can: (permission: string) => authState.permissions.includes(permission),
     logout: authState.logout,
   }),
 }))
@@ -40,7 +48,51 @@ describe('MainLayout sidebar', () => {
     appState.sidebarCollapsed = false
     appState.toggleSidebar.mockClear()
     authState.logout.mockClear()
+    authState.userType = 'admin'
+    authState.permissions = [
+      'dashboard:view',
+      'teaching:statistics:view',
+      'teaching:task:view',
+      'teaching:submission:view',
+    ]
+    authState.menus = []
     routerPush.mockClear()
+  })
+
+  it('hides teaching statistics pages from students when the returned menu list exceeds their permissions', () => {
+    authState.userType = 'student'
+    authState.permissions = [
+      'dashboard:view',
+      'teaching:task:view',
+      'teaching:submission:view',
+      'teaching:submission:submit',
+    ]
+    authState.menus = [
+      { path: '/dashboard', title: '工作台', icon: 'DataBoard', permission: 'dashboard:view' },
+      { path: '/teaching/dashboard', title: '教学总览', icon: 'DataAnalysis', permission: 'teaching:statistics:view' },
+      { path: '/teaching/tasks', title: '实验任务管理', icon: 'List', permission: 'teaching:task:view' },
+      { path: '/teaching/submissions', title: '实验报告提交', icon: 'Document', permission: 'teaching:submission:view' },
+      { path: '/teaching/analytics', title: '教学数据分析', icon: 'TrendCharts', permission: 'teaching:statistics:view' },
+    ]
+
+    const wrapper = mount(MainLayout, {
+      global: {
+        plugins: [createPinia()],
+        stubs: {
+          ElButton: { template: '<button><slot /></button>' },
+          ElIcon: { template: '<i><slot /></i>' },
+          ElInput: { template: '<input />' },
+          ElMenu: { template: '<nav><slot /></nav>' },
+          ElMenuItem: { props: ['index'], template: '<a><slot /><slot name="title" /></a>' },
+        },
+      },
+    })
+
+    const sidebarText = wrapper.find('[data-test="desktop-sidebar"]').text()
+    expect(sidebarText).not.toContain('教学总览')
+    expect(sidebarText).not.toContain('教学数据分析')
+    expect(sidebarText).toContain('实验任务管理')
+    expect(sidebarText).toContain('实验报告提交')
   })
 
   it('keeps account actions in the sidebar instead of the topbar', async () => {

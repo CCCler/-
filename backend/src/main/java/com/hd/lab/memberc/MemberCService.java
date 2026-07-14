@@ -896,7 +896,7 @@ public class MemberCService {
 
         private void eq(String column, Object value) {
             if (value != null && (!(value instanceof String text) || !text.isBlank())) {
-                sql += " AND " + column + " = ?";
+                sql += " AND " + column + " = ? ";
                 args.add(value);
             }
         }

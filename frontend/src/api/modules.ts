@@ -379,6 +379,27 @@ export const extensionApi = {
   async hygieneRectifications(): Promise<Record<string, unknown>[]> {
     return unwrapApiResponse((await http.get('/hygiene/rectifications')).data)
   },
+  async safetyTrainingMaterials(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/safety-training/materials')).data)
+  },
+  async safetyTrainingRecords(): Promise<Record<string, unknown>[]> {
+    return unwrapApiResponse((await http.get('/safety-training/records')).data)
+  },
+  async safetyTrainingSummary(): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.get('/safety-training/summary')).data)
+  },
+  async safetyTrainingQualification(): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.get('/safety-training/qualification')).data)
+  },
+  async recordSafetyTrainingProgress(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.post('/safety-training/progress', payload)).data)
+  },
+  async createSafetyTrainingMaterial(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.post('/safety-training/materials', payload)).data)
+  },
+  async confirmSafetyTraining(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return unwrapApiResponse((await http.post('/safety-training/confirm', payload)).data)
+  },
 }
 
 export const authApi = {

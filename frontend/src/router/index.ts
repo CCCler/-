@@ -1,5 +1,6 @@
 import { defineComponent, h } from 'vue'
 import { createRouter, createWebHistory, type RouteComponent, type RouteRecordRaw } from 'vue-router'
+import { extensionApi } from '../api/modules'
 import { useAuthStore } from '../stores/auth'
 
 const missingRouteComponent = defineComponent({
@@ -52,6 +53,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'safety', component: lazyView('../views/BusinessListView.vue'), meta: { title: '安全管理', module: 'safety', permission: 'safety:view' } },
       { path: 'teaching', redirect: '/teaching/dashboard', meta: { title: '教学管理', permission: 'teaching:view' } },
       { path: 'teaching/dashboard', component: lazyView('../views/teaching/TeachingDashboardView.vue'), meta: { title: '教学总览', permission: 'teaching:statistics:view' } },
+      { path: 'teaching/safety-access', component: lazyView('../views/SafetyAccessView.vue'), meta: { title: '安全准入资格', permission: 'teaching:safety-access:view' } },
       { path: 'teaching/analytics', component: lazyView('../views/teaching/TeachingAnalyticsView.vue'), meta: { title: '教学数据分析', permission: 'teaching:statistics:view' } },
       { path: 'teaching/tasks', component: lazyView('../views/teaching/TeachingTaskManagementView.vue'), meta: { title: '实验任务管理', permissions: ['teaching:task:view', 'teaching:view', 'room:view'] } },
       { path: 'teaching/tasks/:id', component: lazyView('../views/teaching/TeachingTaskDetailView.vue'), meta: { title: '实验任务详情', permissions: ['teaching:task:view', 'teaching:view', 'room:view'] } },
@@ -92,6 +94,18 @@ router.beforeEach(async (to) => {
   const permissions = to.meta.permissions as string[] | undefined
   if (permissions?.length && !permissions.some((item) => auth.can(item))) {
     return { path: '/dashboard' }
+  }
+  const isStudent = auth.user?.userType === 'student' || auth.hasRole('student')
+  const allowBeforeQualification = ['/dashboard', '/teaching/safety-access']
+  if (isStudent && !to.meta.public && !allowBeforeQualification.includes(to.path)) {
+    try {
+      const qualification = await extensionApi.safetyTrainingQualification()
+      if (!qualification.qualified) {
+        return { path: '/teaching/safety-access', query: { redirect: to.fullPath } }
+      }
+    } catch {
+      return { path: '/teaching/safety-access', query: { redirect: to.fullPath } }
+    }
   }
   return true
 })
