@@ -66,9 +66,9 @@ onMounted(() => Promise.all([load(), loadCourses()]))
     <div v-if="error" class="teaching-error">{{ error }} <el-button link @click="load">重试</el-button></div>
     <div v-loading="loading">
       <div v-if="tasks.length" class="teaching-grid">
-        <div v-for="task in tasks" :key="task.id">
+        <div v-for="task in tasks" :key="task.id" class="task-card-shell">
           <TeachingTaskCard :task="task" @detail="router.push(`/teaching/tasks/${task.id}`)" />
-          <div v-if="canManage" class="teaching-actions" style="padding:8px 0 2px">
+          <div v-if="canManage" class="teaching-actions task-card-actions">
             <PermissionButton v-if="task.status === 'draft'" permission="teaching:task:manage" @click="openEdit(task)">编辑</PermissionButton>
             <PermissionButton v-if="task.status === 'draft'" permission="teaching:task:publish" type="primary" @click="transition(task, 'publish')">发布</PermissionButton>
             <PermissionButton v-if="['published','in_progress'].includes(task.status)" permission="teaching:task:manage" type="warning" @click="transition(task, 'close')">关闭</PermissionButton>
@@ -92,4 +92,8 @@ onMounted(() => Promise.all([load(), loadCourses()]))
   </section>
 </template>
 
-<style scoped>@import '../../styles/teaching.css';</style>
+<style scoped>
+@import '../../styles/teaching.css';
+.teaching-grid{gap:24px 22px}.task-card-shell{min-width:0}.task-card-actions{padding:10px 4px 2px 20px}
+@media(max-width:680px){.task-card-actions{padding-left:15px}}
+</style>
