@@ -63,6 +63,8 @@ function welcomeMessage(): UiMessage {
 const open = ref(false)
 const input = ref('')
 const loading = ref(false)
+const refreshing = ref(false)
+const composing = ref(false)
 const error = ref('')
 const capabilitiesError = ref('')
 const capabilities = ref<AiCapabilityAction[]>([])
@@ -96,6 +98,8 @@ let dragStart: { pointerX: number; pointerY: number; panelX: number; panelY: num
 
 const canSend = computed(() => input.value.trim().length > 0 && !loading.value)
 const hasConversation = computed(() => messages.value.some((message) => message.role === 'user'))
+const conversationMessages = computed(() => hasConversation.value ? messages.value.slice(1) : [])
+const displayError = computed(() => error.value || capabilitiesError.value)
 const isMobileViewport = computed(() => viewportWidth.value <= 720)
 const panelStyle = computed<CSSProperties>(() => {
   if (!position.value || isMobileViewport.value) return {}
@@ -132,20 +136,7 @@ watch(open, async (visible) => {
   if (!visible) return
   await nextTick()
   clampPositionToViewport()
-  if (capabilitiesLoaded.value) return
-  try {
-    capabilities.value = (await aiApi.capabilities()).actions ?? []
-    capabilitiesLoaded.value = true
-  } catch {
-    capabilities.value = []
-    capabilitiesError.value = '快捷能力加载失败，请确认后端已重启并加载 AI 助手 V2。'
-  }
-  try {
-    workflowSummaries.value = await aiApi.workflows()
-  } catch {
-    workflowSummaries.value = []
-  }
-  await loadWorkflowResources()
+  await reloadAssistant()
   await nextTick()
   clampPositionToViewport()
 })
@@ -182,14 +173,68 @@ async function sendMessage(intent: AiIntent = 'explain_page', presetContent?: st
     })
     messages.value.push({ id: createMessageId(), role: 'assistant', content: response.content, draft: response.draft, analysis: response.analysis })
   } catch (exception) {
-    error.value =
-      exception instanceof ApiBusinessError
-        ? exception.message
-        : 'AI 服务暂不可用，请稍后重试。'
+    error.value = friendlyError(exception, '请稍后重试，或检查后端服务是否正常运行。')
   } finally {
     loading.value = false
     await scrollToBottom()
   }
+}
+
+function friendlyError(exception: unknown, fallback: string) {
+  logAssistantError('request', exception)
+  if (exception instanceof ApiBusinessError
+    && exception.code < 50000
+    && exception.message
+    && !/服务器内部错误|internal server error/i.test(exception.message)) {
+    return exception.message
+  }
+  return fallback
+}
+
+function logAssistantError(context: string, exception: unknown) {
+  if (import.meta.env.DEV && import.meta.env.MODE !== 'test') {
+    console.error(`[AI Assistant] ${context}`, exception)
+  }
+}
+
+async function reloadAssistant(force = false) {
+  if (refreshing.value) return
+  refreshing.value = true
+  error.value = ''
+  capabilitiesError.value = ''
+  if (force) {
+    capabilitiesLoaded.value = false
+    workflowResources.rooms = []
+    workflowResources.equipment = []
+    workflowResources.materials = []
+  }
+  try {
+    if (!capabilitiesLoaded.value) {
+      capabilities.value = (await aiApi.capabilities()).actions ?? []
+      capabilitiesLoaded.value = true
+    }
+  } catch (exception) {
+    capabilities.value = []
+    capabilitiesError.value = friendlyError(exception, '请稍后重试，或检查后端服务是否正常运行。')
+  }
+  try {
+    workflowSummaries.value = await aiApi.workflows()
+  } catch (exception) {
+    workflowSummaries.value = []
+    logAssistantError('workflows', exception)
+  }
+  await loadWorkflowResources()
+  refreshing.value = false
+}
+
+function retryAssistant() {
+  void reloadAssistant(true)
+}
+
+function handleComposerKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || composing.value) return
+  event.preventDefault()
+  if (canSend.value) void sendMessage()
 }
 
 function requestApprovalDraft(event: Event) {
@@ -505,7 +550,7 @@ async function loadWorkflowResources() {
     workflowResources.equipment = equipment.records.filter((item) => item.status === 'available')
     workflowResources.materials = materials.records.filter((item) => item.status !== 'disabled')
   } catch (exception) {
-    error.value = exception instanceof ApiBusinessError ? exception.message : '资源选项加载失败，请刷新后重试。'
+    error.value = friendlyError(exception, '资源选项暂时无法加载，请稍后重试。')
   } finally {
     resourceLoading.value = false
   }
@@ -539,7 +584,7 @@ async function previewDirectAction() {
   try {
     directActionPreview.value = await aiApi.previewAction({ actionType: directActionType.value, fields: directActionFields() })
   } catch (exception) {
-    error.value = exception instanceof ApiBusinessError ? exception.message : '生成执行预览失败，请检查填写内容。'
+    error.value = friendlyError(exception, '生成执行预览失败，请检查填写内容。')
   } finally {
     workflowLoading.value = false
   }
@@ -555,7 +600,7 @@ async function confirmDirectAction() {
     directActionOpen.value = false
     resetDirectForm()
   } catch (exception) {
-    error.value = exception instanceof ApiBusinessError ? exception.message : '确认执行失败，请重新预览。'
+    error.value = friendlyError(exception, '确认执行失败，请重新预览。')
     directActionPreview.value = null
   } finally {
     workflowLoading.value = false
@@ -572,7 +617,7 @@ async function startWorkflow() {
     actionPreview.value = null
     workflowSummaries.value = [{ id: workflow.value.id, workflowNo: workflow.value.workflowNo, title: workflow.value.title, status: workflow.value.status, currentStep: workflow.value.currentStep }, ...workflowSummaries.value]
   } catch (exception) {
-    error.value = exception instanceof ApiBusinessError ? exception.message : '创建筹备流程失败，请稍后重试。'
+    error.value = friendlyError(exception, '创建筹备流程失败，请稍后重试。')
   } finally {
     workflowLoading.value = false
   }
@@ -586,7 +631,7 @@ async function resumeWorkflow(id: number) {
     await loadWorkflowResources()
     actionPreview.value = null
   } catch (exception) {
-    error.value = exception instanceof ApiBusinessError ? exception.message : '加载筹备流程失败，请稍后重试。'
+    error.value = friendlyError(exception, '加载筹备流程失败，请稍后重试。')
   } finally {
     workflowLoading.value = false
   }
@@ -604,7 +649,7 @@ async function previewWorkflowStep() {
       fields: { ...workflowForm },
     })
   } catch (exception) {
-    error.value = exception instanceof ApiBusinessError ? exception.message : '生成执行预览失败，请检查当前步骤。'
+    error.value = friendlyError(exception, '生成执行预览失败，请检查当前步骤。')
   } finally {
     workflowLoading.value = false
   }
@@ -620,7 +665,7 @@ async function confirmWorkflowAction() {
     syncWorkflowForm(workflowStep.value)
     actionPreview.value = null
   } catch (exception) {
-    error.value = exception instanceof ApiBusinessError ? exception.message : '确认执行失败，请重新预览。'
+    error.value = friendlyError(exception, '确认执行失败，请重新预览。')
     actionPreview.value = null
     try {
       workflow.value = await aiApi.workflow(workflow.value.id)
@@ -641,7 +686,7 @@ async function confirmSafety() {
     workflowSummaries.value = workflowSummaries.value.filter((item) => item.id !== workflow.value?.id)
     actionPreview.value = null
   } catch (exception) {
-    error.value = exception instanceof ApiBusinessError ? exception.message : '安全检查未完成。'
+    error.value = friendlyError(exception, '安全检查未完成，请稍后重试。')
   } finally {
     workflowLoading.value = false
   }
@@ -677,11 +722,24 @@ async function scrollToBottom() {
       data-test="ai-panel"
     >
       <header class="ai-assistant__header" data-test="ai-panel-header" @pointerdown="startDragging">
-        <div>
-          <strong>实验室 AI 助手</strong>
-          <span>{{ pageContext.title }}</span>
+        <div class="ai-assistant__identity">
+          <span class="ai-assistant__status-dot" aria-hidden="true" />
+          <div>
+            <strong>实验室 AI 助手</strong>
+            <span>{{ pageContext.title }}</span>
+          </div>
         </div>
         <div class="ai-assistant__header-actions">
+          <button
+            type="button"
+            aria-label="刷新助手"
+            title="刷新助手"
+            :disabled="refreshing"
+            @pointerdown.stop
+            @click="reloadAssistant(true)"
+          >
+            <el-icon :class="{ 'is-rotating': refreshing }"><Icons.Refresh /></el-icon>
+          </button>
           <button
             v-if="!isMobileViewport"
             type="button"
@@ -692,16 +750,17 @@ async function scrollToBottom() {
           >
             <el-icon><Icons.RefreshLeft /></el-icon>
           </button>
-          <button type="button" aria-label="收起 AI 助手" @pointerdown.stop @click="open = false">
+          <button type="button" aria-label="关闭助手" title="关闭助手" @pointerdown.stop @click="open = false">
             <el-icon><Icons.Close /></el-icon>
           </button>
         </div>
       </header>
 
-      <div ref="listRef" class="ai-assistant__messages" :class="{ 'is-welcome': !hasConversation }">
-        <p v-if="capabilitiesError" class="ai-assistant__capabilities-error" data-test="ai-capabilities-error">
-          {{ capabilitiesError }}
-        </p>
+      <main ref="listRef" class="ai-assistant__content">
+        <section v-if="!hasConversation" class="ai-assistant__welcome" data-test="ai-welcome">
+          <h2>你好，有什么可以帮你？</h2>
+          <p>我可以分析设备数据、解释当前页面，或帮你生成相关说明。</p>
+        </section>
         <section v-if="false" class="ai-direct-action" data-test="ai-direct-action">
           <div class="ai-direct-action__header">
             <strong>{{ directActionLabel }}</strong>
@@ -743,11 +802,25 @@ async function scrollToBottom() {
             <button type="button" :disabled="workflowLoading" @click="confirmDirectAction">确认执行</button>
           </div>
         </section>
-        <section class="ai-workflow" data-test="ai-workflow">
-          <div class="ai-workflow__header">
+        <section class="ai-workflow" :class="{ 'is-active': workflow }" data-test="ai-workflow">
+          <button
+            v-if="!workflow"
+            class="ai-workflow__feature"
+            type="button"
+            :disabled="workflowLoading"
+            aria-label="新建实验活动筹备"
+            @click="startWorkflow"
+          >
+            <span class="ai-workflow__feature-icon" aria-hidden="true"><el-icon><Icons.Calendar /></el-icon></span>
+            <span class="ai-workflow__feature-copy">
+              <strong>实验活动筹备</strong>
+              <small>创建实验活动并配置时间、人员和设备</small>
+            </span>
+            <span class="ai-workflow__feature-action">去创建 <el-icon><Icons.ArrowRight /></el-icon></span>
+          </button>
+          <div v-else class="ai-workflow__header">
             <strong>实验活动筹备</strong>
-            <button v-if="!workflow" type="button" :disabled="workflowLoading" @click="startWorkflow">新建</button>
-            <button v-else-if="workflow.status === 'in_progress'" type="button" :disabled="workflowLoading" @click="cancelWorkflow">取消</button>
+            <button v-if="workflow.status === 'in_progress'" type="button" :disabled="workflowLoading" @click="cancelWorkflow">取消</button>
             <button v-else type="button" @click="closeWorkflow">关闭</button>
           </div>
           <div v-if="!workflow && workflowSummaries.length" class="ai-workflow__resume">
@@ -804,7 +877,7 @@ async function scrollToBottom() {
           </template>
         </section>
         <article
-          v-for="message in messages"
+          v-for="message in conversationMessages"
           :key="message.id"
           class="ai-assistant__message"
           :class="[`is-${message.role}`, { 'is-welcome': !hasConversation && message.role === 'assistant' }]"
@@ -881,49 +954,66 @@ async function scrollToBottom() {
           </button>
         </article>
         <article v-if="loading" class="ai-assistant__message is-assistant">正在整理当前页面信息...</article>
-      </div>
+        <section v-if="displayError" class="ai-assistant__error" data-test="ai-error" role="alert">
+          <span class="ai-assistant__error-icon" aria-hidden="true"><el-icon><Icons.WarningFilled /></el-icon></span>
+          <span class="ai-assistant__error-copy">
+            <strong>暂时无法获取数据</strong>
+            <small :data-test="capabilitiesError ? 'ai-capabilities-error' : undefined">{{ displayError }}</small>
+          </span>
+          <button type="button" :disabled="refreshing" @click="retryAssistant">重新加载</button>
+        </section>
 
-      <p v-if="error" class="ai-assistant__error" data-test="ai-error">{{ error }}</p>
+      </main>
 
-      <div v-if="hasConversation && quickActions.length" class="ai-assistant__quick-actions ai-assistant__quick-actions--docked" data-test="ai-quick-actions">
-        <button
-          v-for="action in quickActions"
-          :key="`${action.intent}-${action.label}`"
-          type="button"
-          :disabled="loading"
-          @click="requestQuickAction(action)"
-        >
-          {{ action.label }}
-        </button>
-      </div>
-
-      <form class="ai-assistant__form" @submit.prevent="sendMessage()">
-        <textarea
-          v-model="input"
-          rows="2"
-          maxlength="2000"
-          placeholder="问问当前页面流程、风险或让它起草说明"
-          data-test="ai-input"
-        />
-        <button type="submit" :disabled="!canSend" data-test="ai-send" aria-label="发送给 AI 助手">
-          <el-icon><Icons.Promotion /></el-icon>
-        </button>
-      </form>
-
-      <div v-if="!hasConversation && quickActions.length" class="ai-assistant__quick-actions ai-assistant__quick-actions--welcome" data-test="ai-quick-actions">
-        <span class="ai-assistant__quick-actions-label">{{ pageContext.title }} · 快捷提问</span>
-        <div class="ai-assistant__quick-actions-list">
-          <button
-            v-for="action in quickActions"
-            :key="`${action.intent}-${action.label}`"
-            type="button"
-            :disabled="loading"
-            @click="requestQuickAction(action)"
-          >
-            {{ action.label }}
-          </button>
-        </div>
-      </div>
+      <footer class="ai-assistant__footer">
+        <section v-if="quickActions.length" class="ai-assistant__quick-actions" data-test="ai-quick-actions">
+          <h3>推荐提问</h3>
+          <div class="ai-assistant__quick-actions-list">
+            <button
+              v-for="(action, index) in quickActions.slice(0, 3)"
+              :key="`${action.intent}-${action.label}`"
+              type="button"
+              :class="{ 'is-primary': index === 0 }"
+              :disabled="loading"
+              @click="requestQuickAction(action)"
+            >
+              {{ action.label }}
+            </button>
+          </div>
+          <details v-if="quickActions.length > 3" class="ai-assistant__quick-actions-more">
+            <summary>更多提问</summary>
+            <div class="ai-assistant__quick-actions-list">
+              <button
+                v-for="action in quickActions.slice(3)"
+                :key="`${action.intent}-${action.label}`"
+                type="button"
+                :disabled="loading"
+                @click="requestQuickAction(action)"
+              >
+                {{ action.label }}
+              </button>
+            </div>
+          </details>
+        </section>
+        <form class="ai-assistant__form" @submit.prevent="sendMessage()">
+          <div class="ai-assistant__composer">
+            <textarea
+              v-model="input"
+              rows="1"
+              maxlength="2000"
+              placeholder="输入你的问题，或选择上方推荐提问"
+              data-test="ai-input"
+              @compositionstart="composing = true"
+              @compositionend="composing = false"
+              @keydown="handleComposerKeydown"
+            />
+            <button type="submit" :disabled="!canSend" data-test="ai-send" aria-label="发送消息">
+              <el-icon><Icons.Promotion /></el-icon>
+            </button>
+          </div>
+          <p>AI 生成内容仅供参考</p>
+        </form>
+      </footer>
     </section>
 
     <button class="ai-assistant__trigger" type="button" data-test="ai-trigger" aria-label="打开 AI 助手" @click="open = !open">
@@ -936,123 +1026,282 @@ async function scrollToBottom() {
 </template>
 
 <style scoped>
+
+
+
+/* V6：轻量三段式助手面板。 */
 .ai-assistant {
   position: fixed;
   right: 24px;
   bottom: 24px;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
+  z-index: 1000;
+  display: block;
+  color: #19352f;
+}
+
+.ai-assistant.is-dragging,
+.ai-assistant.is-dragging * {
+  cursor: grabbing;
+  user-select: none;
 }
 
 .ai-assistant__panel {
-  width: min(380px, calc(100vw - 32px));
-  height: min(560px, calc(100vh - 112px));
+  position: absolute;
+  right: 0;
+  bottom: 68px;
+  width: min(460px, calc(100vw - 32px));
+  height: min(700px, calc(100dvh - 88px));
+  min-height: min(520px, calc(100dvh - 88px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(36, 65, 59, 0.14);
-  border-radius: 8px;
-  background: #fbfefa;
-  box-shadow: 0 18px 42px rgba(20, 45, 39, 0.18);
+  border: 1px solid #d9e5e1;
+  border-radius: 24px;
+  background: #f7faf8;
+  box-shadow: 0 16px 48px rgba(24, 77, 65, 0.16);
 }
 
 .ai-assistant__header {
+  flex: 0 0 82px;
+  min-height: 82px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  background: #24413b;
-  color: #fff;
-}
-
-.ai-assistant__header strong,
-.ai-assistant__header span {
-  display: block;
-}
-
-.ai-assistant__header span {
-  margin-top: 3px;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 12px;
-}
-
-.ai-assistant__header button,
-.ai-assistant__trigger,
-.ai-assistant__form button {
+  gap: 16px;
+  padding: 14px 16px 14px 20px;
   border: 0;
-  cursor: pointer;
+  background: linear-gradient(135deg, #174d41 0%, #216b59 100%);
+  color: #fff;
+  cursor: grab;
+}
+
+.ai-assistant__identity {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ai-assistant__identity > div {
+  min-width: 0;
+}
+
+.ai-assistant__status-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #9fe0a9;
+  box-shadow: 0 0 0 5px rgba(159, 224, 169, 0.14);
+}
+
+.ai-assistant__header strong {
+  display: block;
+  overflow: hidden;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-assistant__header strong::before {
+  content: none;
+}
+
+.ai-assistant__header span:not(.ai-assistant__status-dot) {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-assistant__header-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .ai-assistant__header button {
+  width: 40px;
+  height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
   color: #fff;
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
 
-.ai-assistant__messages {
-  flex: 1;
+.ai-assistant__header button:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.18);
+  transform: translateY(-1px);
+}
+
+.ai-assistant__header button:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+}
+
+.ai-assistant__header button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.ai-assistant__header button:focus-visible,
+.ai-assistant__trigger:focus-visible,
+.ai-workflow button:focus-visible,
+.ai-direct-action button:focus-visible,
+.ai-action-preview button:focus-visible,
+.ai-assistant__quick-actions button:focus-visible,
+.ai-assistant__error button:focus-visible,
+.ai-assistant__composer button:focus-visible,
+.ai-assistant__apply-draft:focus-visible,
+.ai-assistant__quick-actions-more summary:focus-visible {
+  outline: 3px solid rgba(121, 202, 171, 0.55);
+  outline-offset: 2px;
+}
+
+.ai-assistant__header .is-rotating {
+  animation: ai-assistant-rotate 900ms linear infinite;
+}
+
+.ai-assistant__content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding: 16px;
+  padding: 24px 22px;
+  background: #f7faf8;
+  scrollbar-color: #aac7bc transparent;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
 }
 
-.ai-assistant__quick-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.ai-assistant__welcome {
+  flex: 0 0 auto;
+  text-align: left;
 }
 
-.ai-assistant__capabilities-error {
+.ai-assistant__welcome h2 {
   margin: 0;
-  color: #9a6700;
-  font-size: 12px;
-  line-height: 1.5;
+  color: #19352f;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.35;
 }
 
-.ai-assistant__quick-actions button,
-.ai-assistant__apply-draft {
-  border: 1px solid rgba(47, 111, 94, 0.3);
-  border-radius: 6px;
+.ai-assistant__welcome p {
+  margin: 8px 0 0;
+  color: #6f817c;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.ai-workflow {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+}
+
+.ai-workflow.is-active {
+  padding: 16px;
+  border: 1px solid #d9e5e1;
   background: #fff;
-  color: #2f6f5e;
+}
+
+.ai-workflow__feature {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #d9e5e1;
+  border-radius: 16px;
+  background: #fff;
+  color: #19352f;
+  text-align: left;
   cursor: pointer;
-  font: inherit;
-  font-size: 12px;
+  box-shadow: 0 2px 8px rgba(24, 77, 65, 0.03);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
-.ai-assistant__quick-actions button {
-  padding: 5px 8px;
+.ai-workflow__feature:hover:not(:disabled) {
+  border-color: #9bbdb1;
+  box-shadow: 0 8px 22px rgba(24, 77, 65, 0.09);
+  transform: translateY(-2px);
 }
 
-.ai-assistant__apply-draft {
+.ai-workflow__feature:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.ai-workflow__feature:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
+.ai-workflow__feature-icon {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #eaf4f0;
+  color: #1f6f5c;
+  font-size: 21px;
+}
+
+.ai-workflow__feature-copy {
+  min-width: 0;
+}
+
+.ai-workflow__feature-copy strong,
+.ai-workflow__feature-copy small {
   display: block;
-  margin-top: 8px;
-  padding: 5px 8px;
 }
 
-.ai-assistant__quick-actions button:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+.ai-workflow__feature-copy strong {
+  color: #19352f;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
 }
 
-.ai-workflow,
-.ai-direct-action,
-.ai-action-preview {
-  border: 1px solid rgba(47, 111, 94, 0.22);
-  border-radius: 8px;
-  padding: 10px;
-  background: #f6fbf8;
+.ai-workflow__feature-copy small {
+  margin-top: 4px;
+  color: #6f817c;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ai-workflow__feature-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #1f6f5c;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .ai-workflow__header,
@@ -1062,58 +1311,85 @@ async function scrollToBottom() {
 .ai-action-preview {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
-.ai-workflow__header {
-  justify-content: space-between;
-}
-
+.ai-workflow__header,
 .ai-direct-action__header {
   justify-content: space-between;
 }
 
-.ai-workflow button,
-.ai-direct-action button,
-.ai-workflow input,
-.ai-direct-action input,
-.ai-workflow select,
-.ai-direct-action select,
-.ai-workflow textarea,
-.ai-direct-action textarea,
-.ai-action-preview button {
-  border: 1px solid rgba(47, 111, 94, 0.3);
-  border-radius: 6px;
+.ai-direct-action,
+.ai-action-preview {
+  padding: 14px;
+  border: 1px solid #d9e5e1;
+  border-radius: 16px;
   background: #fff;
-  color: #24413b;
-  font: inherit;
-  font-size: 12px;
 }
 
-.ai-workflow button,
+.ai-workflow__header > strong,
+.ai-direct-action__header > strong {
+  color: #19352f;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.ai-workflow button:not(.ai-workflow__feature),
 .ai-direct-action button,
-.ai-action-preview button {
-  padding: 5px 8px;
+.ai-action-preview button,
+.ai-assistant__apply-draft {
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid #c8dcd5;
+  border-radius: 9px;
+  background: #fff;
+  color: #1f6f5c;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+.ai-workflow button:not(.ai-workflow__feature):hover:not(:disabled),
+.ai-direct-action button:hover:not(:disabled),
+.ai-action-preview button:hover:not(:disabled),
+.ai-assistant__apply-draft:hover:not(:disabled) {
+  border-color: #8fb5a7;
+  background: #eaf4f0;
+  transform: translateY(-1px);
+}
+
+.ai-workflow button:active:not(:disabled),
+.ai-direct-action button:active:not(:disabled),
+.ai-action-preview button:active:not(:disabled),
+.ai-assistant__apply-draft:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.ai-workflow button:disabled,
+.ai-direct-action button:disabled,
+.ai-action-preview button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
 }
 
 .ai-workflow__resume {
-  margin-top: 8px;
+  margin-top: 10px;
   flex-wrap: wrap;
 }
 
 .ai-workflow__steps {
-  margin: 9px 0;
+  margin: 12px 0;
   flex-wrap: wrap;
 }
 
 .ai-workflow__steps span {
-  color: #78857f;
+  color: #788983;
   font-size: 11px;
 }
 
 .ai-workflow__steps .is-completed {
-  color: #2f6f5e;
+  color: #1f6f5c;
 }
 
 .ai-workflow__steps .is-in_progress,
@@ -1124,336 +1400,90 @@ async function scrollToBottom() {
 
 .ai-workflow__form {
   display: grid;
-  gap: 7px;
+  gap: 8px;
 }
 
 .ai-workflow input,
 .ai-direct-action input,
 .ai-workflow select,
 .ai-direct-action select,
-.ai-workflow textarea {
+.ai-workflow textarea,
+.ai-direct-action textarea {
   width: 100%;
+  min-height: 38px;
   box-sizing: border-box;
-  padding: 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid #d9e5e1;
+  border-radius: 9px;
+  background: #fff;
+  color: #19352f;
+  font-size: 13px;
+  outline: none;
 }
 
 .ai-workflow__safety p,
 .ai-action-preview p,
 .ai-workflow__completed,
 .ai-workflow__current {
-  margin: 8px 0;
+  margin: 10px 0;
+  color: #526b64;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .ai-action-preview {
-  margin-top: 9px;
   display: block;
+  margin-top: 10px;
+  background: #f7faf8;
 }
 
 .ai-action-preview button + button {
   margin-left: 6px;
 }
 
-.ai-assistant__message {
-  max-width: 86%;
-  padding: 10px 12px;
-  border-radius: 8px;
-  color: #24413b;
-  font-size: 14px;
-  line-height: 1.55;
-  white-space: pre-wrap;
+.ai-workflow input:focus,
+.ai-direct-action input:focus,
+.ai-workflow select:focus,
+.ai-direct-action select:focus,
+.ai-workflow textarea:focus,
+.ai-direct-action textarea:focus {
+  border-color: #1f6f5c;
+  box-shadow: 0 0 0 3px rgba(31, 111, 92, 0.1);
 }
 
-.ai-assistant__message.is-assistant {
-  align-self: flex-start;
-  background: #edf5f0;
+.ai-assistant__message {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+}
+
+.ai-assistant__message.is-assistant:not(.is-welcome) {
+  align-self: stretch;
+  max-width: none;
+  padding: 14px 15px;
+  border: 1px solid #d9e5e1;
+  border-left: 3px solid #6aa08f;
+  border-radius: 12px 16px 16px 12px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(24, 77, 65, 0.05);
 }
 
 .ai-assistant__message.is-user {
   align-self: flex-end;
-  background: #d8efe4;
+  max-width: 86%;
+  padding: 11px 14px;
+  border-radius: 16px 16px 4px 16px;
+  background: #dcefe7;
+  color: #19352f;
+  font-size: 14px;
+  line-height: 1.65;
 }
 
-.ai-assistant__analysis {
-  display: grid;
-  gap: 5px;
-  margin-top: 10px;
-  padding: 9px;
-  border: 1px solid rgba(47, 111, 94, 0.22);
-  border-radius: 7px;
-  background: #fff;
-  font-size: 12px;
-}
-
-.ai-assistant__analysis strong {
-  color: #2f6f5e;
-}
-
-.ai-assistant__analysis p,
-.ai-assistant__analysis ul {
-  margin: 0;
-}
-
-.ai-assistant__analysis ul {
-  padding-left: 18px;
-}
-
-.ai-assistant__analysis small {
-  color: #6d7a75;
-}
-
-.ai-assistant__error {
-  margin: 0 16px 10px;
-  color: #b42318;
-  font-size: 13px;
-}
-
-.ai-assistant__form {
-  display: flex;
-  gap: 8px;
-  padding: 12px;
-  border-top: 1px solid rgba(36, 65, 59, 0.12);
-  background: #fff;
-}
-
-.ai-assistant__form textarea {
-  flex: 1;
-  min-height: 44px;
-  max-height: 96px;
-  resize: vertical;
-  border: 1px solid rgba(36, 65, 59, 0.18);
-  border-radius: 8px;
-  padding: 9px 10px;
-  color: #24413b;
-  font: inherit;
-  outline: none;
-}
-
-.ai-assistant__form button {
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
-  background: #2f6f5e;
-  color: #fff;
-}
-
-.ai-assistant__form button:disabled {
-  cursor: not-allowed;
-  background: #a8bbb4;
-}
-
-.ai-assistant__trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 64px;
-  height: 44px;
-  border-radius: 999px;
-  background: #2f6f5e;
-  color: #fff;
-  box-shadow: 0 12px 24px rgba(20, 45, 39, 0.22);
-  font-weight: 700;
-}
-
-@media (max-width: 720px) {
-  .ai-assistant {
-    right: 16px;
-    bottom: 16px;
-  }
-
-  .ai-assistant__panel {
-    height: min(520px, calc(100vh - 96px));
-  }
-}
-
-/* V5：实验室操作舱 */
-.ai-assistant {
-  display: block;
-  z-index: 1000;
-}
-
-.ai-assistant.is-dragging,
-.ai-assistant.is-dragging * {
-  cursor: grabbing !important;
-  user-select: none;
-}
-
-.ai-assistant__panel {
-  position: absolute;
-  right: 0;
-  bottom: 66px;
-  width: min(420px, calc(100vw - 32px));
-  height: min(640px, calc(100vh - 64px));
-  border: 1px solid rgba(36, 65, 59, 0.18);
-  border-radius: 18px;
-  background: #f8fbf8;
-  box-shadow: 0 24px 60px rgba(16, 41, 34, 0.24), 0 2px 8px rgba(16, 41, 34, 0.08);
-}
-
-.ai-assistant__header {
-  min-height: 62px;
-  padding: 13px 16px;
-  cursor: grab;
-  background: #173f36;
-  border-bottom: 1px solid rgba(190, 228, 204, 0.18);
-}
-
-.ai-assistant__header strong {
-  letter-spacing: 0.02em;
-}
-
-.ai-assistant__header strong::before {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 7px;
-  border-radius: 50%;
-  background: #9fe0a9;
-  box-shadow: 0 0 0 4px rgba(159, 224, 169, 0.12);
-  content: '';
-  vertical-align: 1px;
-}
-
-.ai-assistant__header span {
-  color: rgba(236, 250, 241, 0.68);
-}
-
-.ai-assistant__header-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.ai-assistant__header button {
-  width: 30px;
-  height: 30px;
-  border: 1px solid rgba(232, 251, 239, 0.16);
-  background: rgba(255, 255, 255, 0.08);
-  transition: background 160ms ease, transform 160ms ease;
-}
-
-.ai-assistant__header button:hover {
-  background: rgba(255, 255, 255, 0.18);
-  transform: translateY(-1px);
-}
-
-.ai-assistant__messages {
-  gap: 12px;
-  padding: 16px;
-  background: #f8fbf8;
-}
-
-.ai-assistant__messages.is-welcome {
-  justify-content: center;
-}
-
-.ai-assistant__messages.is-welcome .ai-workflow {
-  order: 2;
-}
-
-.ai-assistant__messages.is-welcome .ai-assistant__message.is-welcome {
-  order: 1;
-}
-
-.ai-assistant__quick-actions {
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.ai-assistant__quick-actions button,
-.ai-assistant__apply-draft {
-  border-color: rgba(41, 108, 88, 0.25);
-  border-radius: 999px;
-  background: #fff;
-  color: #215f4d;
-  box-shadow: 0 1px 2px rgba(18, 49, 40, 0.04);
-  font-weight: 600;
-  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
-}
-
-.ai-assistant__quick-actions button:hover:not(:disabled),
-.ai-assistant__apply-draft:hover {
-  border-color: rgba(41, 108, 88, 0.52);
-  background: #edf8f0;
-  transform: translateY(-1px);
-}
-
-.ai-assistant__quick-actions--docked {
-  overflow-x: auto;
-  padding: 9px 14px;
-  border-top: 1px solid rgba(36, 65, 59, 0.1);
-  background: #f0f6f1;
-  scrollbar-width: thin;
-}
-
-.ai-assistant__quick-actions--docked button {
-  flex: 0 0 auto;
-  padding: 6px 10px;
-}
-
-.ai-assistant__quick-actions--welcome {
-  display: grid;
-  gap: 8px;
-  padding: 0 16px 15px;
-  background: #fff;
-}
-
-.ai-assistant__quick-actions-label {
-  color: #70857c;
-  font-size: 11px;
-  letter-spacing: 0.03em;
-}
-
-.ai-assistant__quick-actions-list {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-.ai-assistant__quick-actions--welcome button {
-  padding: 7px 11px;
-  background: #f5faf6;
-}
-
-.ai-workflow,
-.ai-direct-action,
-.ai-action-preview {
-  border-color: rgba(47, 111, 94, 0.2);
-  border-radius: 12px;
-  background: #f3f9f4;
-}
-
-.ai-assistant__message {
-  max-width: 90%;
-  padding: 11px 13px;
-  border-radius: 14px;
-  color: #1e3f36;
-  line-height: 1.68;
-  white-space: normal;
-}
-
-.ai-assistant__message.is-assistant {
-  border: 1px solid rgba(46, 108, 89, 0.1);
-  background: #edf6ef;
-}
-
-.ai-assistant__message.is-user {
-  border-bottom-right-radius: 4px;
-  background: #d7eee0;
-}
-
-.ai-assistant__message.is-welcome {
-  max-width: 100%;
-  padding: 18px;
-  border: 0;
-  background: transparent;
-  color: #2a4c42;
-  font-size: 15px;
-  text-align: center;
+.ai-assistant__message-content {
+  color: #1b3931;
+  font-family: 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif;
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
 }
 
 .ai-assistant__message-content > :first-child,
@@ -1467,37 +1497,55 @@ async function scrollToBottom() {
 }
 
 .ai-assistant__message-content h4 {
-  margin: 2px 0 8px;
-  color: #1f5848;
-  font-size: 14px;
-  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #dce9e1;
+  color: #14533f;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.ai-assistant__message-content h4::before {
+  width: 6px;
+  height: 20px;
+  border-radius: 5px;
+  background: #6aa08f;
+  content: '';
 }
 
 .ai-assistant__message-content p {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
 }
 
 .ai-assistant__message-content ul,
 .ai-assistant__message-content ol {
-  margin: 5px 0 9px;
-  padding-left: 20px;
+  display: grid;
+  gap: 5px;
+  margin: 7px 0 12px;
+  padding-left: 21px;
 }
 
-.ai-assistant__message-content li + li {
-  margin-top: 3px;
+.ai-assistant__message-content li::marker,
+.ai-assistant__message-content strong {
+  color: #1f6f5c;
 }
 
 .ai-assistant__message-content blockquote {
-  margin: 8px 0;
-  padding: 5px 0 5px 10px;
-  border-left: 3px solid #83b99b;
-  color: #47645a;
+  margin: 10px 0;
+  padding: 8px 11px;
+  border-left: 3px solid #8db6a7;
+  border-radius: 0 8px 8px 0;
+  background: #f3f8f5;
+  color: #405f54;
 }
 
 .ai-assistant__message-content code {
   padding: 1px 4px;
   border-radius: 4px;
-  background: rgba(31, 88, 72, 0.1);
+  background: rgba(31, 111, 92, 0.1);
   color: #155a46;
   font-family: Consolas, 'SFMono-Regular', monospace;
   font-size: 0.88em;
@@ -1508,9 +1556,8 @@ async function scrollToBottom() {
   margin: 9px 0;
   padding: 10px;
   border-radius: 8px;
-  background: #173f36;
+  background: #174d41;
   color: #e8f7ed;
-  line-height: 1.55;
 }
 
 .ai-assistant__message-content pre code {
@@ -1524,78 +1571,365 @@ async function scrollToBottom() {
 }
 
 .ai-assistant__analysis {
+  display: grid;
   gap: 6px;
   margin-top: 12px;
   padding: 11px;
-  border-color: rgba(47, 111, 94, 0.2);
+  border: 1px solid #d9e5e1;
   border-radius: 10px;
-  background: #fbfefb;
+  background: #f7faf8;
+  color: #526b64;
+  font-size: 12px;
 }
 
 .ai-assistant__analysis strong {
-  display: flex;
+  color: #1f6f5c;
+}
+
+.ai-assistant__analysis p,
+.ai-assistant__analysis ul {
+  margin: 0;
+}
+
+.ai-assistant__analysis ul {
+  padding-left: 18px;
+}
+
+.ai-assistant__analysis small {
+  color: #6f817c;
+}
+
+.ai-assistant__table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 12px 0 14px;
+  border: 1px solid #d9e5e1;
+  border-radius: 10px;
+  background: #fbfdfb;
+}
+
+.ai-assistant__table-wrap table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+  color: #29473e;
+  font-size: 13px;
+}
+
+.ai-assistant__table-wrap th,
+.ai-assistant__table-wrap td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #e0ebe4;
+  text-align: left;
+  vertical-align: top;
+}
+
+.ai-assistant__table-wrap th {
+  background: #eaf4f0;
+  color: #155740;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ai-assistant__table-wrap tr:last-child td {
+  border-bottom: 0;
+}
+
+.ai-assistant__apply-draft {
+  display: block;
+  margin-top: 8px;
+}
+
+.ai-assistant__error {
+  flex: 0 0 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
-  color: #1f6a53;
+  gap: 12px;
+  margin: 0;
+  padding: 13px 14px;
+  border: 1px solid #ffd1cc;
+  border-radius: 16px;
+  background: #fff1f0;
+  color: #b42318;
 }
 
-.ai-assistant__analysis strong::before {
-  width: 4px;
-  height: 12px;
-  border-radius: 4px;
-  background: #76b88d;
-  content: '';
+.ai-assistant__error-icon {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(180, 35, 24, 0.09);
+  font-size: 17px;
 }
 
-.ai-assistant__form {
-  gap: 9px;
-  padding: 12px 14px;
-  border-top-color: rgba(36, 65, 59, 0.1);
+.ai-assistant__error-copy {
+  min-width: 0;
+}
+
+.ai-assistant__error-copy strong,
+.ai-assistant__error-copy small {
+  display: block;
+}
+
+.ai-assistant__error-copy strong {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.ai-assistant__error-copy small {
+  margin-top: 3px;
+  color: #8f332c;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ai-assistant__error button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid #e7aaa4;
+  border-radius: 9px;
+  background: #fff;
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.ai-assistant__error button:hover:not(:disabled) {
+  background: #ffe5e2;
+  transform: translateY(-1px);
+}
+
+.ai-assistant__error button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.ai-assistant__error button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.ai-assistant__quick-actions {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.ai-assistant__quick-actions h3 {
+  margin: 0;
+  color: #526b64;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.ai-assistant__quick-actions-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ai-assistant__quick-actions button {
+  max-width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 8px 13px;
+  border: 1px solid #d9e5e1;
+  border-radius: 999px;
+  background: #fff;
+  color: #526b64;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: normal;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+.ai-assistant__quick-actions button.is-primary {
+  border-color: #bdd8ce;
+  background: #eaf4f0;
+  color: #1f6f5c;
+}
+
+.ai-assistant__quick-actions button:hover:not(:disabled) {
+  border-color: #9bbfb2;
+  background: #eaf4f0;
+  color: #1f6f5c;
+  transform: translateY(-1px);
+}
+
+.ai-assistant__quick-actions button:active:not(:disabled) {
+  border-color: #1f6f5c;
+  color: #174d41;
+  transform: translateY(0);
+}
+
+.ai-assistant__quick-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.ai-assistant__quick-actions-more {
+  min-width: 0;
+}
+
+.ai-assistant__quick-actions-more summary {
+  width: fit-content;
+  border-radius: 8px;
+  color: #1f6f5c;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ai-assistant__quick-actions-more[open] summary {
+  margin-bottom: 9px;
+}
+
+.ai-assistant__footer {
+  flex: 0 0 auto;
+  min-width: 0;
+  border-top: 1px solid #d9e5e1;
   background: #fff;
 }
 
-.ai-assistant__form textarea {
-  min-height: 46px;
+.ai-assistant__footer > .ai-assistant__quick-actions {
+  padding: 14px 18px 0;
+}
+
+.ai-assistant__form {
+  display: block;
+  padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
+  border: 0;
+  background: transparent;
+}
+
+.ai-assistant__composer {
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid #d9e5e1;
+  border-radius: 16px;
+  background: #f7faf8;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.ai-assistant__composer:focus-within {
+  border-color: #1f6f5c;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(31, 111, 92, 0.1);
+}
+
+.ai-assistant__composer textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 42px;
+  max-height: 120px;
+  field-sizing: content;
+  box-sizing: border-box;
+  overflow-y: auto;
+  resize: none;
+  padding: 10px 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #19352f;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  outline: none;
+  box-shadow: none;
+}
+
+.ai-assistant__composer textarea::placeholder {
+  color: #879792;
+}
+
+.ai-assistant__composer textarea:focus {
+  border: 0;
+  box-shadow: none;
+}
+
+.ai-assistant__composer button {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
   border-radius: 12px;
-  border-color: rgba(36, 65, 59, 0.16);
-  background: #f6faf7;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  background: #1f6f5c;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 5px 14px rgba(31, 111, 92, 0.2);
+  transition: background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease, opacity 180ms ease;
 }
 
-.ai-assistant__form textarea:focus {
-  border-color: #4a9675;
-  box-shadow: 0 0 0 3px rgba(74, 150, 117, 0.12);
-}
-
-.ai-assistant__form button {
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
-  background: #246c56;
-  box-shadow: 0 6px 14px rgba(36, 108, 86, 0.22);
-  transition: background 160ms ease, transform 160ms ease;
-}
-
-.ai-assistant__form button:hover:not(:disabled) {
-  background: #1b5b47;
+.ai-assistant__composer button:hover:not(:disabled) {
+  background: #174d41;
+  box-shadow: 0 7px 17px rgba(31, 111, 92, 0.25);
   transform: translateY(-1px);
+}
+
+.ai-assistant__composer button:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+}
+
+.ai-assistant__composer button:disabled {
+  cursor: not-allowed;
+  background: #b8c8c2;
+  color: rgba(255, 255, 255, 0.76);
+  box-shadow: none;
+  opacity: 0.72;
+}
+
+.ai-assistant__form > p {
+  margin: 8px 2px 0;
+  color: #8a9994;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
 }
 
 .ai-assistant__trigger {
   position: relative;
   isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 56px;
   height: 56px;
-  overflow: visible;
   border-radius: 50%;
-  background: #235f4d;
-  box-shadow: 0 12px 28px rgba(20, 67, 53, 0.3);
-  transition: transform 180ms ease, box-shadow 180ms ease;
+  background: #1f6f5c;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(24, 77, 65, 0.26);
+  transition: box-shadow 180ms ease, transform 180ms ease;
 }
 
 .ai-assistant__trigger:hover {
-  box-shadow: 0 16px 34px rgba(20, 67, 53, 0.38);
-  transform: translateY(-3px) scale(1.04);
+  box-shadow: 0 16px 34px rgba(24, 77, 65, 0.34);
+  transform: translateY(-2px);
+}
+
+.ai-assistant__trigger:active {
+  transform: translateY(0) scale(0.97);
 }
 
 .ai-assistant__trigger-core {
@@ -1635,21 +1969,25 @@ async function scrollToBottom() {
   bottom: 8px;
   width: max-content;
   padding: 6px 9px;
-  border-radius: 7px;
-  background: #173f36;
+  border-radius: 8px;
+  background: #174d41;
   color: #fff;
   font-size: 12px;
   font-weight: 500;
   opacity: 0;
   pointer-events: none;
   transform: translateX(5px);
-  transition: opacity 160ms ease, transform 160ms ease;
+  transition: opacity 180ms ease, transform 180ms ease;
 }
 
 .ai-assistant__trigger:hover .ai-assistant__trigger-tooltip,
 .ai-assistant__trigger:focus-visible .ai-assistant__trigger-tooltip {
   opacity: 1;
   transform: translateX(0);
+}
+
+@keyframes ai-assistant-rotate {
+  to { transform: rotate(360deg); }
 }
 
 @keyframes ai-energy-breathe {
@@ -1659,166 +1997,97 @@ async function scrollToBottom() {
 
 @media (max-width: 720px) {
   .ai-assistant {
-    left: auto !important;
-    top: auto !important;
-    right: 16px !important;
-    bottom: 16px !important;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
   }
 
   .ai-assistant__panel {
-    position: absolute !important;
-    right: 0 !important;
-    bottom: 66px !important;
-    left: auto !important;
-    top: auto !important;
-    width: min(420px, calc(100vw - 32px));
-    height: min(560px, calc(100vh - 92px));
+    position: fixed;
+    inset: 8px 8px calc(76px + env(safe-area-inset-bottom)) 8px;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    border-radius: 20px;
   }
 
-  .ai-assistant__quick-actions-list {
-    justify-content: flex-start;
+  .ai-assistant__header {
+    flex-basis: 80px;
+    min-height: 80px;
+    padding-inline: 16px;
+  }
+
+  .ai-assistant__header strong {
+    font-size: 18px;
+  }
+
+  .ai-assistant__content {
+    padding: 20px 16px;
+  }
+
+  .ai-workflow__feature {
+    grid-template-columns: 44px minmax(0, 1fr) 20px;
+    padding: 14px;
+  }
+
+  .ai-workflow__feature-action {
+    width: 20px;
+    overflow: hidden;
+    color: transparent;
+    white-space: nowrap;
+  }
+
+  .ai-workflow__feature-action .el-icon {
+    color: #1f6f5c;
+  }
+
+  .ai-assistant__error {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+
+  .ai-assistant__error button {
+    grid-column: 2;
+    width: fit-content;
+  }
+
+  .ai-assistant__form {
+    padding-inline: 14px;
+  }
+
+  .ai-assistant__footer > .ai-assistant__quick-actions {
+    padding-inline: 14px;
+  }
+}
+
+@media (max-width: 390px) {
+  .ai-assistant__header-actions {
+    gap: 6px;
+  }
+
+  .ai-assistant__header button {
+    width: 38px;
+    height: 38px;
+  }
+
+  .ai-assistant__quick-actions button {
+    flex: 1 1 calc(50% - 4px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ai-assistant__trigger,
-  .ai-assistant__header button,
-  .ai-assistant__quick-actions button,
-  .ai-assistant__form button,
-  .ai-assistant__trigger-halo,
-  .ai-assistant__trigger-orbit {
+  .ai-assistant *,
+  .ai-assistant *::before,
+  .ai-assistant *::after {
+    scroll-behavior: auto;
     animation: none;
     transition: none;
   }
-}
 
-/* V5.1：回答区按实验室报告阅读，而非按聊天气泡堆叠。 */
-.ai-assistant__message.is-assistant:not(.is-welcome) {
-  align-self: stretch;
-  max-width: none;
-  padding: 15px 16px;
-  border: 1px solid #d6e6db;
-  border-left: 4px solid #4b9276;
-  border-radius: 12px 16px 16px 12px;
-  background: #ffffff;
-  box-shadow: 0 4px 12px rgba(24, 67, 53, 0.05);
-}
-
-.ai-assistant__message-content {
-  color: #1b3931;
-  font-family: 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif;
-  font-size: 14px;
-  letter-spacing: 0.01em;
-  overflow-wrap: anywhere;
-}
-
-.ai-assistant__message-content h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 3px 0 13px;
-  padding-bottom: 9px;
-  border-bottom: 1px solid #dce9e1;
-  color: #14533f;
-  font-family: 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif;
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-decoration: none;
-}
-
-.ai-assistant__message-content h4::before {
-  width: 7px;
-  height: 22px;
-  border-radius: 5px;
-  background: #4b9276;
-  box-shadow: 0 0 0 4px #e7f2eb;
-  content: '';
-}
-
-.ai-assistant__message-content p {
-  margin: 0 0 12px;
-  line-height: 1.82;
-}
-
-.ai-assistant__message-content strong {
-  color: #116047;
-  font-weight: 800;
-}
-
-.ai-assistant__message-content ul,
-.ai-assistant__message-content ol {
-  display: grid;
-  gap: 7px;
-  margin: 8px 0 14px;
-  padding-left: 22px;
-}
-
-.ai-assistant__message-content li::marker {
-  color: #4b9276;
-  font-weight: 800;
-}
-
-.ai-assistant__message-content blockquote {
-  margin: 12px 0;
-  padding: 9px 12px;
-  border-left: 3px solid #77ad92;
-  border-radius: 0 8px 8px 0;
-  background: #f3f8f5;
-  color: #405f54;
-}
-
-.ai-assistant__table-wrap {
-  overflow-x: auto;
-  margin: 13px 0 15px;
-  border: 1px solid #d6e6db;
-  border-radius: 10px;
-  background: #fbfdfb;
-  scrollbar-color: #8ab8a0 transparent;
-  scrollbar-width: thin;
-}
-
-.ai-assistant__table-wrap table {
-  width: 100%;
-  min-width: 480px;
-  border-collapse: collapse;
-  color: #29473e;
-  font-size: 13px;
-  line-height: 1.62;
-}
-
-.ai-assistant__table-wrap th,
-.ai-assistant__table-wrap td {
-  padding: 9px 10px;
-  border-bottom: 1px solid #e0ebe4;
-  text-align: left;
-  vertical-align: top;
-}
-
-.ai-assistant__table-wrap th {
-  position: sticky;
-  top: 0;
-  background: #eaf4ed;
-  color: #155740;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.ai-assistant__table-wrap tr:last-child td {
-  border-bottom: 0;
-}
-
-.ai-assistant__table-wrap td:first-child {
-  min-width: 92px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.ai-assistant__message.is-user {
-  max-width: 84%;
-  padding: 12px 15px;
-  border-radius: 16px 16px 4px 16px;
-  background: #d8efe1;
-  box-shadow: none;
+  .ai-workflow__feature:hover:not(:disabled),
+  .ai-assistant__header button:hover:not(:disabled),
+  .ai-assistant__quick-actions button:hover:not(:disabled),
+  .ai-assistant__composer button:hover:not(:disabled),
+  .ai-assistant__trigger:hover {
+    transform: none;
+  }
 }
 </style>

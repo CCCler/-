@@ -107,6 +107,63 @@ describe('AiAssistantPanel', () => {
     expect(wrapper.text()).toContain('可以先查看设备状态')
   })
 
+  it('renders the compact header, scrollable content, fixed footer, feature card and grouped prompts', async () => {
+    capabilitiesMock.mockResolvedValue({
+      actions: [
+        { intent: 'analyze_operations', label: '分析本模块数据', prompt: '分析数据', draft: false },
+        { intent: 'explain_page', label: '解释当前页面', prompt: '解释页面', draft: false },
+        { intent: 'draft_repair', label: '生成报修说明', module: 'equipment', prompt: '生成报修说明', draft: true },
+        { intent: 'draft_reservation', label: '生成借用用途', module: 'equipment', prompt: '生成借用用途', draft: true },
+        { intent: 'draft_approval', label: '生成审批意见', module: 'equipment', prompt: '生成审批意见', draft: true },
+      ],
+    })
+    const wrapper = mount(AiAssistantPanel, {
+      props: { pageContext: { route: '/equipment', title: '设备管理', module: 'equipment' } },
+      global: { stubs: { ElIcon: { template: '<i><slot /></i>' } } },
+    })
+
+    await wrapper.find('[data-test="ai-trigger"]').trigger('click')
+    await flushPromises()
+
+    const panel = wrapper.find('[data-test="ai-panel"]')
+    expect(panel.find(':scope > header').exists()).toBe(true)
+    expect(panel.find(':scope > main').exists()).toBe(true)
+    expect(panel.find(':scope > footer').exists()).toBe(true)
+    expect(wrapper.find('[data-test="ai-welcome"] h2').text()).toBe('你好，有什么可以帮你？')
+    expect(wrapper.find('.ai-workflow__feature').text()).toContain('创建实验活动并配置时间、人员和设备')
+    expect(wrapper.find('[data-test="ai-quick-actions"] h3').text()).toBe('推荐提问')
+    expect(panel.find(':scope > main [data-test="ai-quick-actions"]').exists()).toBe(false)
+    expect(panel.find(':scope > footer [data-test="ai-quick-actions"]').exists()).toBe(true)
+    expect(wrapper.findAll('.ai-assistant__quick-actions-list').at(0)?.findAll('button')).toHaveLength(3)
+    expect(wrapper.find('.ai-assistant__quick-actions-more').exists()).toBe(true)
+    expect(wrapper.find('[data-test="ai-input"]').attributes('placeholder')).toBe('输入你的问题，或选择上方推荐提问')
+    expect(wrapper.find('[data-test="ai-send"]').attributes('aria-label')).toBe('发送消息')
+    expect(wrapper.find('[aria-label="刷新助手"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="关闭助手"]').exists()).toBe(true)
+  })
+
+  it('submits with Enter, keeps Shift+Enter for new lines, and ignores Enter during IME composition', async () => {
+    chatMock.mockResolvedValue({ content: '收到。', model: 'deepseek-v4-flash' })
+    const wrapper = mount(AiAssistantPanel, {
+      props: { pageContext: { route: '/equipment', title: '设备管理', module: 'equipment' } },
+      global: { stubs: { ElIcon: { template: '<i><slot /></i>' } } },
+    })
+    await wrapper.find('[data-test="ai-trigger"]').trigger('click')
+    await flushPromises()
+    const composer = wrapper.find('[data-test="ai-input"]')
+    await composer.setValue('中文问题')
+    await composer.trigger('compositionstart')
+    await composer.trigger('keydown', { key: 'Enter' })
+    expect(chatMock).not.toHaveBeenCalled()
+    await composer.trigger('compositionend')
+    await composer.trigger('keydown', { key: 'Enter', shiftKey: true })
+    expect(chatMock).not.toHaveBeenCalled()
+    await composer.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(chatMock).toHaveBeenCalledOnce()
+    expect(chatMock).toHaveBeenCalledWith(expect.objectContaining({ message: '中文问题' }))
+  })
+
   it('shows a friendly error when ai service fails', async () => {
     chatMock.mockRejectedValue(new Error('network'))
     const wrapper = mount(AiAssistantPanel, {
@@ -125,7 +182,9 @@ describe('AiAssistantPanel', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.find('[data-test="ai-error"]').text()).toContain('AI 服务暂不可用')
+    expect(wrapper.find('[data-test="ai-error"]').text()).toContain('暂时无法获取数据')
+    expect(wrapper.find('[data-test="ai-error"]').text()).toContain('请稍后重试')
+    expect(wrapper.find('[data-test="ai-error"] button').text()).toBe('重新加载')
   })
 
   it('explains when the V2 capability endpoint is unavailable', async () => {
@@ -138,10 +197,13 @@ describe('AiAssistantPanel', () => {
     await wrapper.find('[data-test="ai-trigger"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('[data-test="ai-capabilities-error"]').text()).toContain('后端已重启')
+    expect(wrapper.find('[data-test="ai-capabilities-error"]').text()).toContain('请稍后重试')
+    await wrapper.find('[data-test="ai-error"] button').trigger('click')
+    await flushPromises()
+    expect(capabilitiesMock).toHaveBeenCalledTimes(2)
   })
 
-  it('shows backend business errors directly', async () => {
+  it('keeps internal backend details out of the user-facing error notice', async () => {
     const { ApiBusinessError } = await import('../api/client')
     chatMock.mockRejectedValue(new ApiBusinessError('AI 服务暂未配置 API Key，请联系管理员配置 DEEPSEEK_API_KEY', 50000, ''))
     const wrapper = mount(AiAssistantPanel, {
@@ -160,7 +222,8 @@ describe('AiAssistantPanel', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.find('[data-test="ai-error"]').text()).toContain('DEEPSEEK_API_KEY')
+    expect(wrapper.find('[data-test="ai-error"]').text()).toContain('暂时无法获取数据')
+    expect(wrapper.find('[data-test="ai-error"]').text()).not.toContain('DEEPSEEK_API_KEY')
   })
 
   it('loads quick actions and lets a draft enter the current form bridge', async () => {
@@ -190,7 +253,7 @@ describe('AiAssistantPanel', () => {
     window.removeEventListener('ai-target-select-request', targetRequest)
   })
 
-  it('places module shortcuts below the composer initially and docks them above it after a conversation starts', async () => {
+  it('keeps recommended prompts in the scrollable content above the fixed composer', async () => {
     capabilitiesMock.mockResolvedValue({
       actions: [{ intent: 'analyze_operations', label: '分析当前运营数据', prompt: '请分析当前运营数据。', draft: false }],
     })
@@ -204,13 +267,13 @@ describe('AiAssistantPanel', () => {
     await flushPromises()
     const initialActions = wrapper.find('[data-test="ai-quick-actions"]')
     const form = wrapper.find('form')
-    expect(form.element.compareDocumentPosition(initialActions.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(initialActions.element.compareDocumentPosition(form.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     await wrapper.find('[data-test="ai-input"]').setValue('分析当前情况')
     await form.trigger('submit')
     await flushPromises()
-    const dockedActions = wrapper.find('[data-test="ai-quick-actions"]')
-    expect(dockedActions.element.compareDocumentPosition(form.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const actionsAfterConversation = wrapper.find('[data-test="ai-quick-actions"]')
+    expect(actionsAfterConversation.element.compareDocumentPosition(form.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('keeps the panel inside the viewport after dragging and remembers its new position', async () => {
@@ -248,7 +311,7 @@ describe('AiAssistantPanel', () => {
     await wrapper.find('[data-test="ai-trigger"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="ai-panel"]').attributes('style')).toContain('left: 88px')
-    await wrapper.find('[aria-label="收起 AI 助手"]').trigger('click')
+    await wrapper.find('[aria-label="关闭助手"]').trigger('click')
     expect(wrapper.find('[data-test="ai-panel"]').exists()).toBe(false)
     expect(wrapper.find('.ai-assistant').attributes('style')).toBeUndefined()
 
