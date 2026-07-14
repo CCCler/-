@@ -95,9 +95,15 @@ const menuCatalog: MenuItem[] = [
   { path: '/audit', title: '操作审计', icon: 'DocumentChecked', permission: 'system:audit:view' },
 ]
 
+const isStudent = computed(() => auth.user?.userType === 'student')
+const studentHiddenMenuPaths = new Set(['/dashboard', '/iot', '/efficiency', '/teaching/tasks', '/sample'])
+
 const availableMenus = computed(() => {
   const menus = auth.menus.length ? auth.menus : menuCatalog
-  return menus.filter((menu) => !menu.permission || auth.can(menu.permission))
+  return menus.filter((menu) => {
+    if (isStudent.value && (studentHiddenMenuPaths.has(menu.path) || menu.path.startsWith('/monitor'))) return false
+    return !menu.permission || auth.can(menu.permission)
+  })
 })
 
 const navGroups = computed(() => {

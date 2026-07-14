@@ -21,11 +21,11 @@ async function load() {
   loading.value = true; error.value = ''
   try {
     if (!selectedTaskId.value) { submissions.value = []; return }
-    if (canView.value) submissions.value = (await teachingApi.getTaskSubmissions(selectedTaskId.value, { page: 1, size: 100 })).records
-    else {
+    if (isStudent.value) {
       const mine = await teachingApi.getMySubmission(selectedTaskId.value)
       submissions.value = mine ? [mine] : []
-    }
+    } else if (canView.value) submissions.value = (await teachingApi.getTaskSubmissions(selectedTaskId.value, { page: 1, size: 100 })).records
+    else submissions.value = []
   } catch (e) { error.value = e instanceof Error ? e.message : '提交记录加载失败' } finally { loading.value = false }
 }
 async function openDetail(item: TeachingSubmission) { selected.value = await teachingApi.getSubmission(item.id) }
