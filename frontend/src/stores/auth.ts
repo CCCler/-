@@ -36,9 +36,9 @@ export const useAuthStore = defineStore('auth', {
     applyAuthenticatedResult(result: Awaited<ReturnType<typeof authApi.login>>) {
       this.token = result.token
       this.user = result.user
-      this.permissions = result.permissions
-      this.roles = result.roles ?? result.user.roles ?? []
-      this.menus = result.menus
+      this.permissions = result.permissions ?? []
+      this.roles = result.roles ?? result.user?.roles ?? []
+      this.menus = result.menus ?? []
       localStorage.setItem(TOKEN_KEY, result.token)
     },
     async restoreSession() {

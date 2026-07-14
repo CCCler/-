@@ -16,19 +16,21 @@ describe('FaceCamera',()=>{
     wrapper.unmount()
     expect(stop).toHaveBeenCalledOnce()
   })
-  it('guides the server action and captures five consecutive frames',async()=>{
+  it('captures a neutral baseline before guiding the action',async()=>{
     vi.useFakeTimers()
     const blob=new Blob(['jpeg'],{type:'image/jpeg'})
     vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage:vi.fn()} as unknown as CanvasRenderingContext2D)
     vi.spyOn(HTMLCanvasElement.prototype,'toBlob').mockImplementation(callback=>callback(blob))
     const wrapper=mount(FaceCamera,{props:{action:'OPEN_MOUTH'},global:{stubs:{ElButton:true}}})
     await Promise.resolve();await Promise.resolve()
-    expect(wrapper.text()).toContain('请张开嘴巴')
+    expect(wrapper.text()).toContain('点击开始后先保持正脸')
 
     const capture=wrapper.vm.capture()
-    await vi.advanceTimersByTimeAsync(1200);await capture
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.text()).toContain('请张开嘴巴')
+    await vi.advanceTimersByTimeAsync(2500);await capture
 
-    expect(wrapper.emitted('captured')?.[0]?.[0]).toHaveLength(5)
+    expect(wrapper.emitted('captured')?.[0]?.[0]).toHaveLength(10)
     wrapper.unmount();vi.useRealTimers();vi.restoreAllMocks()
   })
 })

@@ -40,7 +40,7 @@ def test_verify_rejects_different_reference(monkeypatch):
 
 def test_liveness_runs_before_face_comparison(monkeypatch):
     monkeypatch.setattr("app.main.engine", lambda: FakeEngine())
-    files = [("frames", (f"frame-{index}.jpg", b"jpeg", "image/jpeg")) for index in range(3)]
+    files = [("frames", (f"frame-{index}.jpg", b"jpeg", "image/jpeg")) for index in range(6)]
     response = client.post("/verify-liveness",
                            data={"referenceEmbedding": "[1.0,0.0]", "threshold": "0.5", "action": "BLINK"},
                            files=files)
@@ -50,7 +50,7 @@ def test_liveness_runs_before_face_comparison(monkeypatch):
 
 def test_failed_liveness_does_not_match(monkeypatch):
     monkeypatch.setattr("app.main.engine", lambda: FakeEngine())
-    files = [("frames", (f"frame-{index}.jpg", b"jpeg", "image/jpeg")) for index in range(3)]
+    files = [("frames", (f"frame-{index}.jpg", b"jpeg", "image/jpeg")) for index in range(6)]
     response = client.post("/verify-liveness",
                            data={"referenceEmbedding": "[1.0,0.0]", "action": "TURN_LEFT"}, files=files)
     assert response.json()["livenessPassed"] is False
@@ -62,7 +62,7 @@ def test_multiple_faces_are_reported(monkeypatch):
         def verify_liveness(self, contents, action):
             raise FaceProcessingError("multiple_faces", 2)
     monkeypatch.setattr("app.main.engine", lambda: MultipleFaceEngine())
-    files = [("frames", (f"frame-{index}.jpg", b"jpeg", "image/jpeg")) for index in range(3)]
+    files = [("frames", (f"frame-{index}.jpg", b"jpeg", "image/jpeg")) for index in range(6)]
     response = client.post("/verify-liveness",
                            data={"referenceEmbedding": "[1.0,0.0]", "action": "BLINK"}, files=files)
     assert response.json()["detectedFaceCount"] == 2

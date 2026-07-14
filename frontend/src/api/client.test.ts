@@ -60,6 +60,26 @@ describe('api client helpers', () => {
     expect(result.token).toBe('jwt-token')
   })
 
+  it('normalizes a face verification response before storing session state', async () => {
+    const { faceAuthApi } = await import('./faceAuth')
+    const { http } = await import('./client')
+    vi.mocked(http.post).mockResolvedValue({
+      data: makeApiResponse({
+        token: 'face-jwt',
+        user: { id: 1, username: 'admin', realName: '管理员', userType: 'admin', status: 'enabled' },
+        roles: ['ROLE_ADMIN'],
+        permissions: ['dashboard:view'],
+        faceVerified: true,
+      }),
+    })
+
+    const result = await faceAuthApi.verify('face-ticket', [new Blob(['frame'], { type: 'image/jpeg' })])
+
+    expect(result.token).toBe('face-jwt')
+    expect(result.menus).toEqual([])
+    expect(result.user.roles).toEqual(['ROLE_ADMIN'])
+  })
+
   it('calls the real register endpoint when auth uses real API mode', async () => {
     const { authApi } = await import('./modules')
     const { http } = await import('./client')

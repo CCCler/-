@@ -3,8 +3,9 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props=defineProps<{action:string}>()
 const emit=defineEmits<{captured:[frames:Blob[]];error:[message:string]}>()
-const video=ref<HTMLVideoElement>();const ready=ref(false),capturing=ref(false);let stream:MediaStream|undefined
+const video=ref<HTMLVideoElement>();const ready=ref(false),capturing=ref(false),phase=ref<'idle'|'baseline'|'action'>('idle');let stream:MediaStream|undefined
 const actionText:Record<string,string>={BLINK:'请自然眨眼',TURN_LEFT:'请缓慢向左转头',TURN_RIGHT:'请缓慢向右转头',OPEN_MOUTH:'请张开嘴巴'}
+const wait=(milliseconds:number)=>new Promise(resolve=>setTimeout(resolve,milliseconds))
 
 async function start(){
   if(!window.isSecureContext&&location.hostname!=='localhost'){emit('error','摄像头只能在 HTTPS 环境中使用');return}
@@ -26,12 +27,19 @@ function captureFrame():Promise<Blob>{
 }
 async function capture(){
   if(capturing.value)return
-  capturing.value=true
-  try{const frames:Blob[]=[];for(let index=0;index<5;index++){frames.push(await captureFrame());if(index<4)await new Promise(resolve=>setTimeout(resolve,300))}emit('captured',frames)}
+  capturing.value=true;phase.value='baseline'
+  try{
+    const frames:Blob[]=[]
+    await wait(350)
+    for(let index=0;index<2;index++){frames.push(await captureFrame());await wait(300)}
+    phase.value='action';await wait(450)
+    for(let index=0;index<8;index++){frames.push(await captureFrame());if(index<7)await wait(250)}
+    emit('captured',frames)
+  }
   catch(error){emit('error',error instanceof Error?error.message:'照片采集失败')}
-  finally{capturing.value=false}
+  finally{capturing.value=false;phase.value='idle'}
 }
 onMounted(start);onBeforeUnmount(stop);defineExpose({stop,capture})
 </script>
-<template><div class="face-camera"><div class="face-camera__preview"><video ref="video" muted playsinline/><div class="face-camera__guide"><span>{{ actionText[props.action] || '请按提示完成动作' }}</span></div></div><el-button type="primary" :loading="capturing" :disabled="!ready" @click="capture">开始活体检测</el-button></div></template>
-<style scoped>.face-camera{display:grid;justify-items:center;gap:20px}.face-camera__preview{position:relative;width:min(560px,100%);overflow:hidden;aspect-ratio:4/3;border-radius:22px;background:#102f2a}.face-camera video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.face-camera__guide{position:absolute;inset:14% 25%;border:3px solid #70d7bf;border-radius:48% 48% 44% 44%;box-shadow:0 0 0 999px #071f1a66}.face-camera__guide span{position:absolute;bottom:-42px;left:50%;width:max-content;transform:translateX(-50%);color:#fff}</style>
+<template><div class="face-camera"><div class="face-camera__preview"><video ref="video" muted playsinline/><div class="face-camera__guide"><span>{{ phase==='baseline'?'请保持正脸':phase==='action'?(actionText[props.action]||'请完成提示动作'):'点击开始后先保持正脸' }}</span></div></div><p class="face-camera__hint">{{ phase==='action'?'现在完成动作':phase==='baseline'?'正在采集基准画面':'动作将在基准画面采集后提示' }}</p><el-button type="primary" :loading="capturing" :disabled="!ready" @click="capture">开始活体检测</el-button></div></template>
+<style scoped>.face-camera{display:grid;justify-items:center;gap:14px}.face-camera__preview{position:relative;width:min(560px,100%);overflow:hidden;aspect-ratio:4/3;border-radius:22px;background:#102f2a}.face-camera video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.face-camera__guide{position:absolute;inset:14% 25%;border:3px solid #70d7bf;border-radius:48% 48% 44% 44%;box-shadow:0 0 0 999px #071f1a66}.face-camera__guide span{position:absolute;bottom:-42px;left:50%;width:max-content;transform:translateX(-50%);color:#fff}.face-camera__hint{margin:0;color:#52736b;font-weight:600}</style>

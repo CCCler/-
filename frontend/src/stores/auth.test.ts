@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LoginResult } from '../types/api'
 import { useAuthStore } from './auth'
 
 const apiMocks = vi.hoisted(() => ({
@@ -61,6 +62,20 @@ describe('auth store', () => {
     expect(localStorage.getItem('lab-platform-token')).toBeNull()
     expect(sessionStorage.getItem('lab-platform-face-ticket')).toBe('face-ticket')
     expect(sessionStorage.getItem('lab-platform-face-liveness-action')).toBe('BLINK')
+  })
+
+  it('keeps menu state safe when a face verification response omits menus', () => {
+    const auth = useAuthStore()
+
+    auth.applyAuthenticatedResult({
+      token: 'face-jwt',
+      user: authResult.user,
+      permissions: ['dashboard:view'],
+      roles: ['ROLE_ADMIN'],
+    } as unknown as LoginResult)
+
+    expect(auth.token).toBe('face-jwt')
+    expect(auth.menus).toEqual([])
   })
 
   it('restores user, permissions, and menus from a persisted real token', async () => {

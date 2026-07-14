@@ -35,7 +35,7 @@ public class FaceAuthenticationService {
     public FaceVerifyResponse verify(String ticket, List<MultipartFile> frames, HttpServletRequest request){
         attempts.checkRateLimit(request==null?null:request.getRemoteAddr());
         if(ticket==null||ticket.isBlank()||ticket.length()>256){record(null,false,null,false,"ticket_invalid",request);throw unauthorized("人脸验证票据无效或已过期");}
-        if(frames==null||frames.size()<3||frames.size()>8) throw unauthorized("请采集3至8帧活体图像");
+        if(frames==null||frames.size()<6||frames.size()>12) throw unauthorized("请采集6至12帧活体图像");
         frames.forEach(images::validate);
         FaceChallenge challenge=challenges.find(ticket).orElse(null);
         if(challenge==null){record(null,false,null,false,"ticket_expired",request);throw unauthorized("人脸验证票据无效或已过期");}
@@ -52,7 +52,7 @@ public class FaceAuthenticationService {
             attempts.recordFailure(user.getUserId());
             record(user.getUserId(),false,result.similarityScore(),false,
                 result.failureReason()==null?"liveness_failed":result.failureReason(),request);
-            throw unauthorized("活体验证失败");
+            throw unauthorized(failureMessage(result.failureReason()));
         }
         if(!result.matched()){
             attempts.recordFailure(user.getUserId());
@@ -72,6 +72,22 @@ public class FaceAuthenticationService {
         log.setSimilarityScore(score==null?null:BigDecimal.valueOf(score));log.setLivenessPassed(liveness);
         log.setFailureReason(reason);log.setIpAddress(request==null?null:request.getRemoteAddr());
         log.setUserAgent(request==null?null:request.getHeader("User-Agent"));profiles.recordAuthentication(log);
+    }
+    private String failureMessage(String reason){
+        if(reason==null)return "活体验证失败，请重试";
+        return switch(reason){
+            case "multiple_faces"->"检测到多张人脸，请确保画面中只有本人";
+            case "no_face"->"未检测到人脸，请将面部置于引导框内";
+            case "face_outside_guide"->"请将面部完整置于引导框内";
+            case "image_quality_too_low"->"画面清晰度不足，请改善光线并保持稳定";
+            case "face_too_small"->"人脸距离摄像头过远，请靠近一些";
+            case "blink_not_detected"->"未检测到眨眼，请在提示出现后自然眨眼";
+            case "turn_left_not_detected"->"未检测到向左转头，请在提示出现后缓慢转动";
+            case "turn_right_not_detected"->"未检测到向右转头，请在提示出现后缓慢转动";
+            case "mouth_open_not_detected"->"未检测到张嘴，请在提示出现后完成动作";
+            case "invalid_frame_count"->"活体图像采集不完整，请重新尝试";
+            default->"活体验证失败，请重新按照提示完成动作";
+        };
     }
     private BusinessException unauthorized(String message){return new BusinessException(ErrorCode.UNAUTHORIZED,message);}
 }

@@ -122,7 +122,7 @@ function normalizeUser(user: Partial<CurrentUser>): CurrentUser {
   }
 }
 
-function normalizeLoginResult(result: LoginResult): LoginResult {
+export function normalizeLoginResult(result: LoginResult): LoginResult {
   const roles = result.roles ?? result.user?.roles ?? []
   return {
     ...result,

@@ -76,14 +76,14 @@ class FaceAuthenticationServiceTest {
 
     @Test void invalidFileTypeIsRejectedBeforeTicketLookup(){
         MockMultipartFile text=new MockMultipartFile("image","face.txt","text/plain","face".getBytes());
-        assertThatThrownBy(()->service.verify("ticket",List.of(text,text,text),null)).isInstanceOf(BusinessException.class).hasMessageContaining("JPEG");
+        assertThatThrownBy(()->service.verify("ticket",List.of(text,text,text,text,text,text),null)).isInstanceOf(BusinessException.class).hasMessageContaining("JPEG");
         verify(challenges,never()).find(any());
     }
 
     @Test void failedLivenessIsLoggedAndCountedBeforeSimilarity(){
         when(challenges.find("ticket")).thenReturn(Optional.of(challenge()));
         when(provider.verify(anyList(),any(),eq("BLINK"))).thenReturn(new FaceVerificationResult(false,0,false,"liveness_action_not_detected"));
-        assertThatThrownBy(()->service.verify("ticket",frames(),null)).isInstanceOf(BusinessException.class).hasMessage("活体验证失败");
+        assertThatThrownBy(()->service.verify("ticket",frames(),null)).isInstanceOf(BusinessException.class).hasMessageContaining("按照提示");
         verify(attempts).recordFailure(7L);verify(jwt,never()).generateFaceVerifiedToken(any());
         verify(profiles).recordAuthentication(argThat(log->Boolean.FALSE.equals(log.getLivenessPassed())));
     }
@@ -111,13 +111,13 @@ class FaceAuthenticationServiceTest {
     @Test void oversizedFrameIsRejected(){
         byte[] content=new byte[(int)FaceImageValidator.MAX_BYTES+1];content[0]=(byte)0xff;content[1]=(byte)0xd8;content[2]=(byte)0xff;
         MockMultipartFile large=new MockMultipartFile("frames","large.jpg","image/jpeg",content);
-        assertThatThrownBy(()->service.verify("ticket",List.of(large,large,large),null)).isInstanceOf(BusinessException.class).hasMessageContaining("2 MB");
+        assertThatThrownBy(()->service.verify("ticket",List.of(large,large,large,large,large,large),null)).isInstanceOf(BusinessException.class).hasMessageContaining("2 MB");
         verify(challenges,never()).find(any());
     }
 
     private FaceChallenge challenge(){return new FaceChallenge(7L,"admin","ROLE_ADMIN",Instant.now(),false,"BLINK");}
     private AdminFaceProfile profile(){AdminFaceProfile p=new AdminFaceProfile();p.setUserId(7L);p.setFaceEmbedding("encrypted");p.setEnabled(true);return p;}
     private MockMultipartFile jpeg(){return new MockMultipartFile("image","face.jpg","image/jpeg",new byte[]{(byte)0xff,(byte)0xd8,(byte)0xff,1});}
-    private List<MultipartFile> frames(){return List.of(jpeg(),jpeg(),jpeg());}
+    private List<MultipartFile> frames(){return java.util.stream.IntStream.range(0,10).mapToObj(index->(MultipartFile)jpeg()).toList();}
     private LoginUser admin(){SysUser u=new SysUser();u.setId(7L);u.setUsername("admin");u.setPassword("encoded");u.setRealName("管理员");u.setUserType("admin");u.setStatus("enabled");return new LoginUser(u,List.of("ROLE_ADMIN"),List.of("system:view"));}
 }
