@@ -97,6 +97,28 @@ const menuCatalog: MenuItem[] = [
 
 const isStudent = computed(() => auth.user?.userType === 'student')
 const studentHiddenMenuPaths = new Set(['/dashboard', '/iot', '/efficiency', '/teaching/tasks', '/sample'])
+const SIDEBAR_EXPANDED_GROUPS_KEY = 'lab-sidebar-expanded-groups'
+
+const menuGroupDefinitions = [
+  { name: '工作台', paths: ['/dashboard'] },
+  { name: '实验室运营', paths: ['/equipment', '/rooms', '/materials', '/safety'] },
+  { name: '运行监控', paths: ['/iot', '/monitor', '/monitor/realtime', '/monitor/alarms', '/monitor/dashboard'] },
+  { name: '数据分析', paths: ['/monitor/energy', '/efficiency', '/monitor/analysis', '/monitor/reports'] },
+  {
+    name: '教学科研',
+    paths: [
+      '/teaching/dashboard',
+      '/teaching/safety-access',
+      '/teaching/tasks',
+      '/teaching/submissions',
+      '/teaching/analytics',
+      '/sample',
+      '/eln',
+    ],
+  },
+  { name: '数字孪生与扩展', paths: ['/extensions/panorama', '/extensions'] },
+  { name: '系统管理', paths: ['/system', '/audit'] },
+]
 
 const availableMenus = computed(() => {
   const menus = auth.menus.length ? auth.menus : menuCatalog
@@ -107,27 +129,7 @@ const availableMenus = computed(() => {
 })
 
 const navGroups = computed(() => {
-  const groups = [
-    { name: '核心业务', paths: ['/dashboard', '/equipment', '/rooms', '/safety', '/materials'] },
-    { name: '运行监控', paths: ['/iot', '/efficiency', '/monitor', '/monitor/realtime', '/monitor/alarms', '/monitor/energy', '/monitor/reports', '/monitor/dashboard', '/monitor/analysis'] },
-    {
-      name: '教学科研',
-      paths: [
-        '/teaching/dashboard',
-        '/teaching/safety-access',
-        '/teaching/tasks',
-        '/teaching/submissions',
-        '/teaching/analytics',
-        '/extensions',
-        '/extensions/panorama',
-        '/sample',
-        '/eln',
-      ],
-    },
-    { name: '系统管理', paths: ['/system', '/audit'] },
-  ]
-
-  return groups
+  return menuGroupDefinitions
     .map((group) => ({
       ...group,
       menus: group.paths
@@ -135,6 +137,58 @@ const navGroups = computed(() => {
         .filter((menu): menu is NonNullable<typeof menu> => Boolean(menu)),
     }))
     .filter((group) => group.menus.length > 0)
+})
+
+function groupForRoute(fullPath: string) {
+  const path = fullPath.split(/[?#]/, 1)[0]
+  const matches = menuGroupDefinitions.flatMap((group) =>
+    group.paths
+      .filter((menuPath) => path === menuPath || path.startsWith(`${menuPath}/`))
+      .map((menuPath) => ({ name: group.name, length: menuPath.length })),
+  )
+  matches.sort((left, right) => right.length - left.length)
+  if (matches[0]) return matches[0].name
+  if (path.startsWith('/teaching/')) return '教学科研'
+  return undefined
+}
+
+function readExpandedGroups() {
+  try {
+    const saved = localStorage.getItem(SIDEBAR_EXPANDED_GROUPS_KEY)
+    if (saved === null) return null
+    const values = JSON.parse(saved)
+    if (!Array.isArray(values)) return null
+    const validNames = new Set(menuGroupDefinitions.map((group) => group.name))
+    return values.filter((value): value is string => typeof value === 'string' && validNames.has(value))
+  } catch {
+    return null
+  }
+}
+
+const savedExpandedGroups = readExpandedGroups()
+const expandedGroups = ref<string[]>(savedExpandedGroups ?? [groupForRoute(route.fullPath)].filter((name): name is string => Boolean(name)))
+
+function isGroupExpanded(name: string) {
+  return expandedGroups.value.includes(name)
+}
+
+function persistExpandedGroups() {
+  localStorage.setItem(SIDEBAR_EXPANDED_GROUPS_KEY, JSON.stringify(expandedGroups.value))
+}
+
+function toggleGroup(name: string) {
+  expandedGroups.value = isGroupExpanded(name)
+    ? expandedGroups.value.filter((groupName) => groupName !== name)
+    : [...expandedGroups.value, name]
+  persistExpandedGroups()
+}
+
+watch(() => route.fullPath, (fullPath) => {
+  const currentGroup = groupForRoute(fullPath)
+  if (currentGroup && !isGroupExpanded(currentGroup)) {
+    expandedGroups.value = [...expandedGroups.value, currentGroup]
+    persistExpandedGroups()
+  }
 })
 
 function logout() {
@@ -172,17 +226,37 @@ function closeMobileDrawer() {
           text-color="#24413b"
           active-text-color="#ffffff"
         >
-          <template v-for="group in navGroups" :key="group.name">
-            <p class="lab-sidebar__group">{{ group.name }}</p>
-            <el-menu-item v-for="menu in group.menus" :key="menu.path" :index="menu.path">
-              <el-icon>
-                <component :is="iconMap[menu.icon] ?? Icons.Menu" />
-              </el-icon>
-              <template #title>
-                <span class="lab-sidebar__label">{{ menu.title }}</span>
-              </template>
-            </el-menu-item>
-          </template>
+          <section
+            v-for="group in navGroups"
+            :key="group.name"
+            class="lab-sidebar__group-section"
+            :class="{ 'is-expanded': isGroupExpanded(group.name) }"
+            data-test="sidebar-group"
+            :data-group="group.name"
+          >
+            <button
+              class="lab-sidebar__group-toggle"
+              type="button"
+              data-test="sidebar-group-toggle"
+              :aria-expanded="isGroupExpanded(group.name)"
+              @click="toggleGroup(group.name)"
+            >
+              <span class="lab-sidebar__group-label">{{ group.name }}</span>
+              <el-icon class="lab-sidebar__group-chevron"><Icons.ArrowDown /></el-icon>
+            </button>
+            <Transition name="lab-sidebar-group">
+              <div v-show="isGroupExpanded(group.name)" class="lab-sidebar__group-body">
+                <el-menu-item v-for="menu in group.menus" :key="menu.path" :index="menu.path">
+                  <el-icon>
+                    <component :is="iconMap[menu.icon] ?? Icons.Menu" />
+                  </el-icon>
+                  <template #title>
+                    <span class="lab-sidebar__label">{{ menu.title }}</span>
+                  </template>
+                </el-menu-item>
+              </div>
+            </Transition>
+          </section>
         </el-menu>
       </div>
 
@@ -245,20 +319,40 @@ function closeMobileDrawer() {
               </div>
             </div>
             <div class="lab-mobile-sidebar__groups">
-              <section v-for="group in navGroups" :key="group.name">
-                <p class="lab-sidebar__group">{{ group.name }}</p>
-                <RouterLink
-                  v-for="menu in group.menus"
-                  :key="menu.path"
-                  class="lab-mobile-sidebar__link"
-                  :to="menu.path"
-                  @click="closeMobileDrawer"
+              <section
+                v-for="group in navGroups"
+                :key="group.name"
+                class="lab-sidebar__group-section"
+                :class="{ 'is-expanded': isGroupExpanded(group.name) }"
+                data-test="mobile-sidebar-group"
+                :data-group="group.name"
+              >
+                <button
+                  class="lab-sidebar__group-toggle"
+                  type="button"
+                  data-test="mobile-sidebar-group-toggle"
+                  :aria-expanded="isGroupExpanded(group.name)"
+                  @click="toggleGroup(group.name)"
                 >
-                  <el-icon>
-                    <component :is="iconMap[menu.icon] ?? Icons.Menu" />
-                  </el-icon>
-                  <span>{{ menu.title }}</span>
-                </RouterLink>
+                  <span class="lab-sidebar__group-label">{{ group.name }}</span>
+                  <el-icon class="lab-sidebar__group-chevron"><Icons.ArrowDown /></el-icon>
+                </button>
+                <Transition name="lab-sidebar-group">
+                  <div v-show="isGroupExpanded(group.name)" class="lab-sidebar__group-body">
+                    <RouterLink
+                      v-for="menu in group.menus"
+                      :key="menu.path"
+                      class="lab-mobile-sidebar__link"
+                      :to="menu.path"
+                      @click="closeMobileDrawer"
+                    >
+                      <el-icon>
+                        <component :is="iconMap[menu.icon] ?? Icons.Menu" />
+                      </el-icon>
+                      <span>{{ menu.title }}</span>
+                    </RouterLink>
+                  </div>
+                </Transition>
               </section>
             </div>
             <div class="lab-sidebar__footer">
@@ -287,3 +381,27 @@ function closeMobileDrawer() {
     </main>
   </div>
 </template>
+
+<style scoped>
+.lab-sidebar-group-enter-active,
+.lab-sidebar-group-leave-active {
+  transition:
+    max-height 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 300ms ease,
+    transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.lab-sidebar-group-enter-from,
+.lab-sidebar-group-leave-to {
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-5px);
+}
+
+.lab-sidebar-group-enter-to,
+.lab-sidebar-group-leave-from {
+  max-height: 520px;
+  opacity: 1;
+  transform: translateY(0);
+}
+</style>

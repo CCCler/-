@@ -855,6 +855,7 @@ select {
 
 .lab-sidebar__brand-copy,
 .lab-sidebar__group,
+.lab-sidebar__group-label,
 .lab-sidebar__label,
 .lab-sidebar__user {
   overflow: hidden;
@@ -868,6 +869,7 @@ select {
 
 .lab-shell.is-collapsed > .lab-sidebar .lab-sidebar__brand-copy,
 .lab-shell.is-collapsed > .lab-sidebar .lab-sidebar__group,
+.lab-shell.is-collapsed > .lab-sidebar .lab-sidebar__group-label,
 .lab-shell.is-collapsed > .lab-sidebar .lab-sidebar__label,
 .lab-shell.is-collapsed > .lab-sidebar .lab-sidebar__user {
   opacity: 0;
@@ -906,6 +908,60 @@ select {
   color: #829690;
   font-size: 12px;
   font-weight: 800;
+}
+
+.lab-sidebar__group-section {
+  margin-top: 7px;
+}
+
+.lab-sidebar__group-toggle {
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: transparent;
+  color: #718780;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 900;
+  text-align: left;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.lab-sidebar__group-toggle:hover,
+.lab-sidebar__group-toggle:focus-visible {
+  background: rgba(38, 124, 104, 0.07);
+  color: var(--lab-green);
+  outline: none;
+}
+
+.lab-sidebar__group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-sidebar__group-chevron {
+  flex: 0 0 auto;
+  font-size: 13px;
+  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.lab-sidebar__group-section.is-expanded > .lab-sidebar__group-toggle .lab-sidebar__group-chevron {
+  transform: rotate(180deg);
+}
+
+.lab-sidebar__group-body {
+  max-height: 520px;
+  overflow: hidden;
 }
 
 .lab-sidebar__nav {
@@ -969,6 +1025,17 @@ select {
 
 .lab-shell.is-collapsed > .lab-sidebar .el-menu-item .el-icon {
   margin-right: 0;
+}
+
+.lab-shell.is-collapsed > .lab-sidebar .lab-sidebar__group-toggle {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.lab-shell.is-collapsed > .lab-sidebar .lab-sidebar__group-label {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .lab-sidebar__footer {
@@ -1109,6 +1176,15 @@ select {
 .lab-mobile-sidebar__groups {
   overflow-y: auto;
   flex: 1;
+}
+
+.lab-mobile-sidebar__groups .lab-sidebar__group-section {
+  margin-top: 8px;
+}
+
+.lab-mobile-sidebar__groups .lab-sidebar__group-toggle {
+  min-height: 38px;
+  padding-inline: 12px;
 }
 
 .lab-mobile-sidebar__link {

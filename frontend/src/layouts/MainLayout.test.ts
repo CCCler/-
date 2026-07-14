@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MainLayout from './MainLayout.vue'
+import mainLayoutSource from './MainLayout.vue?raw'
 
 const appState = vi.hoisted(() => ({
   sidebarCollapsed: false,
@@ -35,13 +36,35 @@ vi.mock('../stores/auth', () => ({
 }))
 
 const routerPush = vi.hoisted(() => vi.fn())
+const routeState = vi.hoisted(() => ({ fullPath: '/dashboard', meta: { title: '工作台' } }))
 
 vi.mock('vue-router', () => ({
   RouterLink: { props: ['to'], template: '<a class="router-link"><slot /></a>' },
   RouterView: { template: '<section data-test="router-view" />' },
-  useRoute: () => ({ fullPath: '/dashboard', meta: { title: '工作台' } }),
+  useRoute: () => routeState,
   useRouter: () => ({ push: routerPush }),
 }))
+
+const allMenuPermissions = [
+  'dashboard:view', 'equipment:view', 'room:view', 'material:view', 'safety:view', 'iot:view',
+  'system:monitor:view', 'teaching:statistics:view', 'teaching:safety-access:view', 'teaching:task:view',
+  'teaching:submission:view', 'system:view', 'system:audit:view', 'efficiency:view',
+]
+
+function mountLayout() {
+  return mount(MainLayout, {
+    global: {
+      plugins: [createPinia()],
+      stubs: {
+        ElButton: { template: '<button><slot /></button>' },
+        ElIcon: { template: '<i><slot /></i>' },
+        ElInput: { template: '<input />' },
+        ElMenu: { template: '<nav><slot /></nav>' },
+        ElMenuItem: { props: ['index'], template: '<a :data-index="index"><slot /><slot name="title" /></a>' },
+      },
+    },
+  })
+}
 
 describe('MainLayout sidebar', () => {
   beforeEach(() => {
@@ -57,6 +80,54 @@ describe('MainLayout sidebar', () => {
     ]
     authState.menus = []
     routerPush.mockClear()
+    routeState.fullPath = '/dashboard'
+    routeState.meta = { title: '工作台' }
+    localStorage.clear()
+  })
+
+  it('renders every existing route in the requested seven sidebar categories', () => {
+    authState.permissions = allMenuPermissions
+    const wrapper = mountLayout()
+    const groups = wrapper.findAll('[data-test="sidebar-group"]')
+
+    expect(groups.map((group) => group.attributes('data-group'))).toEqual([
+      '工作台', '实验室运营', '运行监控', '数据分析', '教学科研', '数字孪生与扩展', '系统管理',
+    ])
+    expect(groups.map((group) => group.findAll('[data-index]').map((menu) => menu.attributes('data-index')))).toEqual([
+      ['/dashboard'],
+      ['/equipment', '/rooms', '/materials', '/safety'],
+      ['/iot', '/monitor', '/monitor/realtime', '/monitor/alarms', '/monitor/dashboard'],
+      ['/monitor/energy', '/efficiency', '/monitor/analysis', '/monitor/reports'],
+      ['/teaching/dashboard', '/teaching/safety-access', '/teaching/tasks', '/teaching/submissions', '/teaching/analytics', '/sample', '/eln'],
+      ['/extensions/panorama', '/extensions'],
+      ['/system', '/audit'],
+    ])
+  })
+
+  it('opens the current route category by default and persists manual expansion across remounts', async () => {
+    authState.permissions = allMenuPermissions
+    routeState.fullPath = '/monitor/energy'
+    routeState.meta = { title: '能耗分析' }
+    const wrapper = mountLayout()
+    const toggles = wrapper.findAll('[data-test="sidebar-group-toggle"]')
+    const byName = (name: string) => toggles.find((toggle) => toggle.text() === name)!
+
+    expect(byName('数据分析').attributes('aria-expanded')).toBe('true')
+    expect(byName('实验室运营').attributes('aria-expanded')).toBe('false')
+
+    await byName('实验室运营').trigger('click')
+    expect(JSON.parse(localStorage.getItem('lab-sidebar-expanded-groups') || '[]')).toEqual(['数据分析', '实验室运营'])
+
+    wrapper.unmount()
+    const restored = mountLayout()
+    const restoredByName = (name: string) => restored.findAll('[data-test="sidebar-group-toggle"]').find((toggle) => toggle.text() === name)!
+    expect(restoredByName('数据分析').attributes('aria-expanded')).toBe('true')
+    expect(restoredByName('实验室运营').attributes('aria-expanded')).toBe('true')
+  })
+
+  it('uses a 300ms expansion animation', () => {
+    expect(mainLayoutSource).toMatch(/\.lab-sidebar-group-enter-active[\s\S]*transition:[^;]*300ms/)
+    expect(mainLayoutSource).toMatch(/\.lab-sidebar-group-leave-active[\s\S]*transition:[^;]*300ms/)
   })
 
   it('shows only student-facing teaching entries when the backend returns broader menus', () => {
