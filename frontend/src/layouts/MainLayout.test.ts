@@ -130,6 +130,11 @@ describe('MainLayout sidebar', () => {
     expect(mainLayoutSource).toMatch(/\.lab-sidebar-group-leave-active[\s\S]*transition:[^;]*300ms/)
   })
 
+  it('uses a larger and darker first-level category title', () => {
+    expect(mainLayoutSource).toMatch(/\.lab-sidebar__group-toggle\s*\{[\s\S]*font-size:\s*13px/)
+    expect(mainLayoutSource).toMatch(/\.lab-sidebar__group-toggle\s*\{[\s\S]*color:\s*#4f625c/)
+  })
+
   it('shows only student-facing teaching entries when the backend returns broader menus', () => {
     authState.userType = 'student'
     authState.permissions = [

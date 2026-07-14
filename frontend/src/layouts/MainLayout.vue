@@ -383,6 +383,11 @@ function closeMobileDrawer() {
 </template>
 
 <style scoped>
+.lab-sidebar__group-toggle {
+  color: #4f625c;
+  font-size: 13px;
+}
+
 .lab-sidebar-group-enter-active,
 .lab-sidebar-group-leave-active {
   transition:
