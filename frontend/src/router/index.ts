@@ -38,7 +38,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'rooms', component: lazyView('../views/BusinessListView.vue'), meta: { title: '场地预约', module: 'rooms', permission: 'room:view' } },
       { path: 'iot', component: lazyView('../views/IotView.vue'), meta: { title: '环境监测', permission: 'iot:view' } },
       { path: 'monitor/overview', redirect: '/monitor/realtime' },
-      { path: 'monitor/realtime', component: lazyView('../views/MonitorRealtimeView.vue'), meta: { title: '运行监控' } },
+      { path: 'monitor/realtime', component: lazyView('../views/MonitorRealtimeView.vue'), meta: { title: '实验室运行总览' } },
       { path: 'monitor/environment', redirect: { path: '/monitor/realtime', query: { section: 'environment' } } },
       { path: 'monitor/devices', redirect: { path: '/monitor/realtime', query: { section: 'devices' } } },
       { path: 'monitor/efficiency', redirect: { path: '/monitor/realtime', query: { section: 'efficiency' } } },

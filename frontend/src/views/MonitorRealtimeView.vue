@@ -84,7 +84,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main v-loading="loading" class="realtime-page" :data-active-section="activeSection">
-    <header class="page-header"><div><h1>运行监控</h1><p>统一查看实验室环境、设备状态、运行效能和当前异常，数据来自真实后端与数据库。</p></div><span>最后更新：{{ data.updateTime ?? '暂无数据' }}</span></header>
+    <header class="page-header"><div><h1>实验室运行总览</h1><p>统一查看实验室环境、设备状态、运行效能和当前异常，数据来自真实后端与数据库。</p></div><span>最后更新：{{ data.updateTime ?? '暂无数据' }}</span></header>
     <section class="filter-bar" :class="{ 'filter-bar--expanded': filterExpanded }">
       <div class="filter-bar__toggle" @click="filterExpanded = !filterExpanded">
         <span>🔍 筛选条件</span>
@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <nav class="section-nav" aria-label="运行监控功能">
+    <nav class="section-nav" aria-label="实验室运行总览功能">
       <button type="button" :class="{active:activeSection==='environment'}" @click="scrollTo('environment')">环境状态</button>
       <button type="button" :class="{active:activeSection==='devices'}" @click="scrollTo('devices')">设备状态</button>
       <button type="button" :class="{active:activeSection==='trends'}" @click="scrollTo('trends')">实时趋势</button>
@@ -119,21 +119,22 @@ onBeforeUnmount(() => {
       </div></div>
     </section>
 
-    <section id="environment" class="lab-monitor-panel panel"><h2>环境状态</h2><el-table :data="data.environment?.items ?? []" max-height="390"><el-table-column prop="room_code" label="实验室编号"/><el-table-column prop="laboratory_name" label="实验室"/><el-table-column prop="metric_name" label="指标"/><el-table-column prop="metric_value" label="当前值"><template #default="s">{{ s.row.metric_value ?? '暂无数据' }} {{ s.row.metric_unit ?? '' }}</template></el-table-column><el-table-column prop="data_status" label="状态"><template #default="s"><el-tag :type="s.row.data_status==='NORMAL'?'success':s.row.data_status==='WARNING'?'warning':s.row.data_status==='ALARM'?'danger':'info'">{{ s.row.data_status }}</el-tag></template></el-table-column><el-table-column prop="alarm_count" label="当前告警"/><el-table-column prop="last_report_time" label="最后上报" min-width="180"/></el-table><el-empty v-if="!data.environment?.items?.length" description="暂无环境监测点数据"/></section>
+    <section id="environment" class="lab-monitor-panel panel"><h2>环境状态</h2><div class="table-viewport"><el-table v-if="data.environment?.items?.length" :data="data.environment.items" max-height="390"><el-table-column prop="room_code" label="实验室编号"/><el-table-column prop="laboratory_name" label="实验室"/><el-table-column prop="metric_name" label="指标"/><el-table-column prop="metric_value" label="当前值"><template #default="s">{{ s.row.metric_value ?? '暂无数据' }} {{ s.row.metric_unit ?? '' }}</template></el-table-column><el-table-column prop="data_status" label="状态"><template #default="s"><el-tag :type="s.row.data_status==='NORMAL'?'success':s.row.data_status==='WARNING'?'warning':s.row.data_status==='ALARM'?'danger':'info'">{{ s.row.data_status }}</el-tag></template></el-table-column><el-table-column prop="alarm_count" label="当前告警"/><el-table-column prop="last_report_time" label="最后上报" min-width="180"/></el-table><el-empty v-else description="暂无环境监测点数据"/></div></section>
 
-    <section id="devices" class="lab-monitor-panel panel"><h2>设备状态</h2><el-table :data="data.devices?.items ?? []" max-height="390"><el-table-column prop="asset_no" label="设备编号"/><el-table-column prop="device_name" label="设备"/><el-table-column prop="laboratory_name" label="实验室"/><el-table-column prop="asset_status" label="资产状态"/><el-table-column prop="runtime_status" label="运行状态"/><el-table-column prop="health_score" label="健康度"><template #default="s">{{ s.row.health_score ?? '暂无数据' }}</template></el-table-column><el-table-column prop="today_runtime_seconds" label="今日运行(秒)"/><el-table-column prop="alarm_count" label="当前告警"/><el-table-column label="操作" width="220"><template #default="s"><el-button link @click="router.push(`/equipment?id=${s.row.id}`)">设备详情</el-button><el-button link @click="router.push(`/monitor/alarms?deviceId=${s.row.id}`)">告警记录</el-button></template></el-table-column></el-table><el-empty v-if="!data.devices?.items?.length" description="暂无设备运行数据"/></section>
+    <section id="devices" class="lab-monitor-panel panel"><h2>设备状态</h2><div class="table-viewport"><el-table v-if="data.devices?.items?.length" :data="data.devices.items" max-height="390"><el-table-column prop="asset_no" label="设备编号"/><el-table-column prop="device_name" label="设备"/><el-table-column prop="laboratory_name" label="实验室"/><el-table-column prop="asset_status" label="资产状态"/><el-table-column prop="runtime_status" label="运行状态"/><el-table-column prop="health_score" label="健康度"><template #default="s">{{ s.row.health_score ?? '暂无数据' }}</template></el-table-column><el-table-column prop="today_runtime_seconds" label="今日运行(秒)"/><el-table-column prop="alarm_count" label="当前告警"/><el-table-column label="操作" width="220"><template #default="s"><el-button link @click="router.push(`/equipment?id=${s.row.id}`)">设备详情</el-button><el-button link @click="router.push(`/monitor/alarms?deviceId=${s.row.id}`)">告警记录</el-button></template></el-table-column></el-table><el-empty v-else description="暂无设备运行数据"/></div></section>
 
     <section id="trends" class="trend-grid"><article class="lab-monitor-panel panel"><h2>环境趋势</h2><TrendChart :data="environmentTrend"/><el-empty v-if="!environmentTrend.length" description="所选时间段暂无历史数据"/></article><article class="lab-monitor-panel panel"><h2>设备运行趋势</h2><TrendChart :data="deviceTrend"/><el-empty v-if="!deviceTrend.length" description="所选时间段暂无运行记录"/></article></section>
 
-    <section id="efficiency" class="lab-monitor-panel panel"><div class="panel-title"><h2>效能概览</h2><el-button @click="router.push('/monitor/efficiency/detail')">查看完整分析</el-button></div><div class="efficiency-cards"><article><span>实验室平均利用率</span><strong>{{ data.efficiency?.laboratoryAverage ?? 0 }}%</strong></article><article><span>设备平均利用率</span><strong>{{ data.efficiency?.deviceAverage ?? 0 }}%</strong></article><article><span>预约履约率</span><strong>{{ data.efficiency?.reservationFulfillmentRate ?? 0 }}%</strong></article></div><div class="ranking-grid"><el-table :data="data.efficiency?.laboratoryRanking ?? []"><el-table-column prop="name" label="实验室利用率排行"/><el-table-column prop="value" label="利用率(%)"/></el-table><el-table :data="data.efficiency?.deviceRanking ?? []"><el-table-column prop="name" label="设备利用率排行"/><el-table-column prop="value" label="利用率(%)"/></el-table></div></section>
+    <section id="efficiency" class="lab-monitor-panel panel"><div class="panel-title"><h2>效能概览</h2><el-button @click="router.push('/monitor/efficiency/detail')">查看完整分析</el-button></div><div class="efficiency-cards"><article><span>实验室平均利用率</span><strong>{{ data.efficiency?.laboratoryAverage ?? 0 }}%</strong></article><article><span>设备平均利用率</span><strong>{{ data.efficiency?.deviceAverage ?? 0 }}%</strong></article><article><span>预约履约率</span><strong>{{ data.efficiency?.reservationFulfillmentRate ?? 0 }}%</strong></article></div><div class="ranking-grid"><div class="table-viewport"><el-table v-if="data.efficiency?.laboratoryRanking?.length" :data="data.efficiency.laboratoryRanking"><el-table-column prop="name" label="实验室利用率排行"/><el-table-column prop="value" label="利用率(%)"/></el-table><el-empty v-else description="暂无实验室效能数据"/></div><div class="table-viewport"><el-table v-if="data.efficiency?.deviceRanking?.length" :data="data.efficiency.deviceRanking"><el-table-column prop="name" label="设备利用率排行"/><el-table-column prop="value" label="利用率(%)"/></el-table><el-empty v-else description="暂无设备效能数据"/></div></div></section>
 
-    <section id="abnormal" class="lab-monitor-panel panel"><h2>异常与告警</h2><el-table :data="data.abnormal?.items ?? []"><el-table-column prop="abnormal_type" label="异常类型"/><el-table-column prop="source_name" label="来源对象"/><el-table-column prop="laboratory_name" label="实验室"/><el-table-column prop="status" label="状态"/><el-table-column prop="occurred_time" label="发生时间"/><el-table-column prop="alarm_level" label="告警级别"/><el-table-column label="操作"><template #default="s"><el-button link @click="router.push(`/monitor/alarms?id=${s.row.id}`)">查看告警</el-button></template></el-table-column></el-table><el-empty v-if="!data.abnormal?.items?.length" description="当前无未处理异常"/></section>
+    <section id="abnormal" class="lab-monitor-panel panel"><h2>异常与告警</h2><div class="table-viewport"><el-table v-if="data.abnormal?.items?.length" :data="data.abnormal.items"><el-table-column prop="abnormal_type" label="异常类型"/><el-table-column prop="source_name" label="来源对象"/><el-table-column prop="laboratory_name" label="实验室"/><el-table-column prop="status" label="状态"/><el-table-column prop="occurred_time" label="发生时间"/><el-table-column prop="alarm_level" label="告警级别"/><el-table-column label="操作"><template #default="s"><el-button link @click="router.push(`/monitor/alarms?id=${s.row.id}`)">查看告警</el-button></template></el-table-column></el-table><el-empty v-else description="当前无未处理异常"/></div></section>
 
   </main>
 </template>
 
 <style scoped>
-.realtime-page { display: grid; gap: 18px; position: relative; }
+.realtime-page { display: grid; gap: 18px; position: relative; width: 100%; min-width: 0; max-width: 100%; overflow-x: clip; }
+.realtime-page > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .page-header, .panel-title { display: flex; justify-content: space-between; align-items: center; }
 /* ===== Filter Bar ===== */
 .filter-bar {
@@ -211,10 +212,10 @@ onBeforeUnmount(() => {
 .realtime-page #environment,.realtime-page #devices,.realtime-page #trends,.realtime-page #efficiency,.realtime-page #abnormal{display:none}.realtime-page[data-active-section="environment"] #environment,.realtime-page[data-active-section="devices"] #devices,.realtime-page[data-active-section="trends"] #trends,.realtime-page[data-active-section="efficiency"] #efficiency,.realtime-page[data-active-section="abnormal"] #abnormal{display:grid}.realtime-page[data-active-section="environment"] #environment,.realtime-page[data-active-section="devices"] #devices,.realtime-page[data-active-section="efficiency"] #efficiency,.realtime-page[data-active-section="abnormal"] #abnormal{display:block}
 
 /* ===== Summary ===== */
-.summary-carousel { width: 100%; overflow: hidden; }
-.summary-carousel__viewport { overflow: hidden; scroll-behavior: smooth; }
+.summary-carousel { width: 100%; min-width: 0; max-width: 100%; overflow: hidden; contain: inline-size; }
+.summary-carousel__viewport { width: 100%; min-width: 0; max-width: 100%; overflow: hidden; scroll-behavior: smooth; }
 .summary-carousel__track { display: flex; gap: 14px; width: max-content; padding: 2px; }
-.metric { flex: 0 0 calc((100vw - 390px) / 6); min-width: 150px; max-width: 230px; padding: 18px; position: relative; overflow: hidden; border: 1px solid #dce5e2; border-top: 3px solid var(--metric-color); background: #ffffff; color: var(--lab-ink); box-shadow: 0 6px 18px rgba(31, 72, 63, 0.06); }
+.metric { flex: 0 0 clamp(150px, 14vw, 230px); min-width: 150px; max-width: 230px; padding: 18px; position: relative; overflow: hidden; border: 1px solid #dce5e2; border-top: 3px solid var(--metric-color); background: #ffffff; color: var(--lab-ink); box-shadow: 0 6px 18px rgba(31, 72, 63, 0.06); }
 .metric::after { display: none; }
 .metric__head { display: flex; align-items: center; justify-content: space-between; color: var(--el-text-color-secondary); }
 .metric__head i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: color-mix(in srgb, var(--metric-color) 14%, transparent); color: var(--metric-color); font-style: normal; font-weight: 700; }
@@ -225,8 +226,11 @@ onBeforeUnmount(() => {
 .metric--rose .metric__head i { color: #c9892b; background: rgba(201,137,43,.14); }
 
 /* ===== Panels ===== */
-.panel { padding: 20px; scroll-margin-top: 60px; }
-.trend-grid, .ranking-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.panel { width: 100%; min-width: 0; max-width: 100%; padding: 20px; overflow: hidden; scroll-margin-top: 60px; box-sizing: border-box; }
+.trend-grid, .ranking-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; min-width: 0; max-width: 100%; }
+.trend-grid > *, .ranking-grid > * { min-width: 0; max-width: 100%; }
+.table-viewport { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
+.table-viewport :deep(.el-table) { width: 100% !important; max-width: 100%; }
 .efficiency-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
 .efficiency-cards article { padding: 16px; background: #f4f8f7; border-radius: 8px; }
 .efficiency-cards strong { display: block; font-size: 24px; margin-top: 8px; }

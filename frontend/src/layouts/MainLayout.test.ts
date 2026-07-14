@@ -96,7 +96,7 @@ describe('MainLayout sidebar', () => {
 
     const sidebarText = wrapper.find('[data-test="desktop-sidebar"]').text()
     expect(sidebarText).toContain('运行监控')
-    expect(sidebarText).not.toContain('运行总览')
+    expect(sidebarText).toContain('实验室运行总览')
     expect(sidebarText).toContain('告警管理')
     expect(sidebarText).not.toContain('告警规则')
     expect(sidebarText).toContain('运行报表')

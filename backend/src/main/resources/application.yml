@@ -3,6 +3,10 @@ server:
   forward-headers-strategy: framework
 
 spring:
+  config:
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:../.env[.properties]
   application:
     name: lab-management-backend
   datasource:

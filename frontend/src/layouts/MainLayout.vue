@@ -80,7 +80,7 @@ const menuCatalog: MenuItem[] = [
   { path: '/teaching/tasks', title: '实验任务管理', icon: 'List', permission: 'teaching:task:view' },
   { path: '/teaching/submissions', title: '实验报告提交', icon: 'Document', permission: 'teaching:submission:view' },
   { path: '/teaching/analytics', title: '教学数据分析', icon: 'TrendCharts', permission: 'teaching:statistics:view' },
-  { path: '/monitor/realtime', title: '运行监控', icon: 'Monitor' },
+  { path: '/monitor/realtime', title: '实验室运行总览', icon: 'Monitor' },
   { path: '/monitor/alarms', title: '告警管理', icon: 'Warning' },
   { path: '/monitor/energy', title: '能耗分析', icon: 'Lightning' },
   { path: '/monitor/reports', title: '运行报表', icon: 'Document' },
