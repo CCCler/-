@@ -99,6 +99,7 @@ class TeachingProcessServiceTest {
     @Test
     void studentChecksInSuccessfully() throws Exception {
         long processId=startProcess();
+        requestAttendance(processId);
         mockMvc.perform(post("/api/teaching/process/{id}/attendance",processId).with(student(studentId)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.attendance.status").value("present"))
             .andExpect(jsonPath("$.data.attendance.studentId").value(studentId));
@@ -143,6 +144,7 @@ class TeachingProcessServiceTest {
     @Test
     void processActionsWriteLogs() throws Exception {
         long processId=startProcess();
+        requestAttendance(processId);
         mockMvc.perform(post("/api/teaching/process/{id}/attendance",processId).with(student(studentId))).andExpect(status().isOk());
         mockMvc.perform(post("/api/teaching/process/{id}/finish",processId).with(student(studentId))).andExpect(status().isOk());
         mockMvc.perform(get("/api/teaching/process/{id}",processId).with(student(studentId)))
@@ -162,6 +164,10 @@ class TeachingProcessServiceTest {
                 .contentType(MediaType.APPLICATION_JSON).content(startBody()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(response).path("data").path("id").asLong();
+    }
+    private void requestAttendance(long processId) throws Exception {
+        mockMvc.perform(post("/api/teaching/process/{id}/attendance-request",processId).with(teacher()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
     }
     private String startBody() throws Exception{return objectMapper.writeValueAsString(Map.of("taskId",taskId,"reservationId",reservationId,"remark","开始实验"));}
     private String equipmentBody() throws Exception{return objectMapper.writeValueAsString(Map.of("equipmentId",equipmentId,"quantity",1,"remark","学生使用"));}

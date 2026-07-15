@@ -4,9 +4,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { teachingApi } from '../api/teaching'
 import AiAssistantPanel from '../components/AiAssistantPanel.vue'
+import { noticeApi } from '../api/modules'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
-import type { MenuItem } from '../types/api'
+import type { MenuItem, NoticeItem } from '../types/api'
 import type { SubmissionStatus } from '../types/teaching'
 import { collectVisibleTableFacts, subscribeAiPageFacts } from '../utils/aiPageContext'
 
@@ -23,10 +24,12 @@ const contentRef = ref<HTMLElement | null>(null)
 const iconMap = Icons as Record<string, unknown>
 const notifications = ref<TopbarNotification[]>([])
 const notificationsLoading = ref(false)
+const notices = ref<NoticeItem[]>([])
+const unreadNoticeCount = ref(0)
 
 const title = computed(() => route.meta.title ?? '工作台')
 const isSidebarExpanded = computed(() => !app.sidebarCollapsed || sidebarHovering.value)
-const notificationCount = computed(() => notifications.value.length)
+const notificationCount = computed(() => notifications.value.length + unreadNoticeCount.value)
 const isStudent = computed(() => auth.hasRole('student') || auth.hasRole('ROLE_STUDENT') || auth.user?.userType === 'student')
 const isTeacher = computed(() => auth.hasRole('teacher') || auth.hasRole('ROLE_TEACHER') || auth.user?.userType === 'teacher')
 
@@ -55,6 +58,33 @@ const aiPageContext = computed(() => ({
 let unsubscribeAiPageFacts: (() => void) | undefined
 let pageFactsObserver: MutationObserver | undefined
 let pageFactsTimer: ReturnType<typeof setTimeout> | undefined
+let noticeTimer: ReturnType<typeof setInterval> | undefined
+
+async function loadNotices() {
+  if (!auth.token) return
+  try {
+    const [items, count] = await Promise.all([noticeApi.list(), noticeApi.unreadCount()])
+    notices.value = items
+    unreadNoticeCount.value = count
+  } catch {
+    notices.value = []
+    unreadNoticeCount.value = 0
+  }
+}
+
+async function markNoticeRead(notice: NoticeItem) {
+  if (notice.readFlag) return
+  await noticeApi.markRead(notice.id)
+  notice.readFlag = 1
+  unreadNoticeCount.value = Math.max(0, unreadNoticeCount.value - 1)
+}
+
+async function markAllNoticesRead() {
+  if (!unreadNoticeCount.value) return
+  await noticeApi.markAllRead()
+  notices.value.forEach((notice) => { notice.readFlag = 1 })
+  unreadNoticeCount.value = 0
+}
 
 function refreshAutoAiPageFacts() {
   if (contentRef.value) autoAiPageFacts.value = collectVisibleTableFacts(contentRef.value)
@@ -167,6 +197,10 @@ function openNotification(item: TopbarNotification) {
   router.push(item.path)
 }
 
+async function loadAllNotifications() {
+  await Promise.allSettled([loadTopbarNotifications(), loadNotices()])
+}
+
 onMounted(() => {
   unsubscribeAiPageFacts = subscribeAiPageFacts(({ route: factRoute, facts }) => {
     if (factRoute === route.fullPath) aiPageFacts.value = facts
@@ -174,20 +208,22 @@ onMounted(() => {
   pageFactsObserver = new MutationObserver(scheduleAutoAiPageFacts)
   if (contentRef.value) pageFactsObserver.observe(contentRef.value, { childList: true, subtree: true, characterData: true })
   nextTick(refreshAutoAiPageFacts)
-  loadTopbarNotifications()
+  void loadAllNotifications()
+  noticeTimer = setInterval(() => void loadAllNotifications(), 30000)
 })
 onBeforeUnmount(() => {
   unsubscribeAiPageFacts?.()
   pageFactsObserver?.disconnect()
   if (pageFactsTimer) clearTimeout(pageFactsTimer)
+  if (noticeTimer) clearInterval(noticeTimer)
 })
 watch(() => route.fullPath, () => {
   aiPageFacts.value = {}
   autoAiPageFacts.value = {}
   nextTick(refreshAutoAiPageFacts)
-  loadTopbarNotifications()
+  void loadAllNotifications()
 })
-watch(() => auth.user?.id, () => loadTopbarNotifications())
+watch(() => auth.user?.id, () => void loadAllNotifications())
 
 const menuCatalog: MenuItem[] = [
   { path: '/dashboard', title: '工作台概览', icon: 'DataBoard', permission: 'dashboard:view' },
@@ -430,10 +466,10 @@ function closeMobileDrawer() {
         </div>
         <div class="lab-topbar__right">
           <el-input class="lab-topbar__search" placeholder="搜索设备 / 场地 / 工单" :prefix-icon="Icons.Search" />
-          <el-popover placement="bottom-end" :width="340" trigger="click" popper-class="lab-notification-popover">
+          <el-popover placement="bottom-end" :width="380" trigger="click" popper-class="lab-notification-popover" @show="loadAllNotifications">
             <template #reference>
               <el-badge :value="notificationCount" :max="99" :hidden="notificationCount === 0">
-                <el-button circle :icon="Icons.Bell" aria-label="通知" @click="loadTopbarNotifications" />
+                <el-button circle :icon="Icons.Bell" aria-label="通知" data-test="notification-bell" />
               </el-badge>
             </template>
             <div class="lab-notification">
@@ -442,7 +478,7 @@ function closeMobileDrawer() {
                   <p>消息提醒</p>
                   <strong>重要通知</strong>
                 </div>
-                <el-button link type="primary" :loading="notificationsLoading" @click="loadTopbarNotifications">刷新</el-button>
+                <el-button link type="primary" :loading="notificationsLoading" @click="loadAllNotifications">刷新</el-button>
               </div>
               <div v-if="notifications.length" class="lab-notification__list">
                 <button
@@ -463,7 +499,30 @@ function closeMobileDrawer() {
                   <em>{{ item.count }}</em>
                 </button>
               </div>
-              <el-empty v-else :image-size="72" description="暂无重要通知" />
+              <section v-if="notices.length" class="notice-panel" aria-label="通知列表">
+                <header class="notice-panel__header">
+                  <strong>审核通知</strong>
+                  <el-button text type="primary" :disabled="unreadNoticeCount === 0" @click="markAllNoticesRead">全部已读</el-button>
+                </header>
+                <div class="notice-panel__list">
+                  <button
+                    v-for="notice in notices"
+                    :key="notice.id"
+                    class="notice-panel__item"
+                    :class="{ 'is-unread': !notice.readFlag }"
+                    type="button"
+                    @click="markNoticeRead(notice)"
+                  >
+                    <span class="notice-panel__dot" aria-hidden="true" />
+                    <span class="notice-panel__body">
+                      <strong>{{ notice.title }}</strong>
+                      <span>{{ notice.content }}</span>
+                      <time>{{ notice.createdAt }}</time>
+                    </span>
+                  </button>
+                </div>
+              </section>
+              <el-empty v-if="!notifications.length && !notices.length" :image-size="72" description="暂无重要通知" />
             </div>
           </el-popover>
         </div>
@@ -555,6 +614,73 @@ function closeMobileDrawer() {
 .lab-sidebar__group-toggle {
   color: #4f625c;
   font-size: 13px;
+}
+
+.notice-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.notice-panel__list {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.notice-panel__item {
+  display: flex;
+  width: 100%;
+  gap: 9px;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notice-panel__item:hover,
+.notice-panel__item.is-unread {
+  background: #f1f8f5;
+}
+
+.notice-panel__dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.notice-panel__item.is-unread .notice-panel__dot {
+  background: #1d8b65;
+}
+
+.notice-panel__body {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.notice-panel__body strong,
+.notice-panel__body span,
+.notice-panel__body time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice-panel__body span {
+  color: #62756d;
+  font-size: 12px;
+}
+
+.notice-panel__body time {
+  color: #91a29b;
+  font-size: 11px;
 }
 
 .lab-sidebar-group-enter-active,

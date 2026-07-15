@@ -23,6 +23,7 @@ import type {
   MaintenancePayload,
   MaterialApplicationPayload,
   Metric,
+  NoticeItem,
   PageResult,
   RegisterPayload,
   RegisterResult,
@@ -497,6 +498,22 @@ export const businessApi = {
   async updateEquipmentStatus(id: number, status: string): Promise<Record<string, unknown>> {
     const response = await http.put(`/equipment/${id}/status`, { status })
     return unwrapApiResponse(response.data)
+  },
+}
+
+export const noticeApi = {
+  async list(): Promise<NoticeItem[]> {
+    return unwrapApiResponse((await http.get('/notices')).data)
+  },
+  async unreadCount(): Promise<number> {
+    const result = unwrapApiResponse<{ count: number }>((await http.get('/notices/unread-count')).data)
+    return Number(result.count ?? 0)
+  },
+  async markRead(id: number): Promise<void> {
+    await http.put(`/notices/${id}/read`)
+  },
+  async markAllRead(): Promise<void> {
+    await http.put('/notices/read-all')
   },
 }
 

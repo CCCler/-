@@ -13,7 +13,7 @@ public interface WorkbenchNoticeMapper {
     @Select("""
         SELECT CONCAT('REPORT_MISSING:',t.id,':',#{userId}) AS `key`, 'teaching' category,
           'REPORT_MISSING' type, 'warning' level, '实验报告待提交' title,
-          CONCAT('《',t.title,'》将在',DATE_FORMAT(t.deadline,'%m月%d日 %H:%'),'截止') content,
+          CONCAT('《',t.title,'》将在',DATE_FORMAT(t.deadline,'%m月%d日 %H:%i'),'截止') content,
           'experiment_task' sourceType,t.id sourceId,COALESCE(t.published_at,t.updated_at) occurredAt,t.deadline dueAt,
           CONCAT('/teaching/tasks/',t.id) route,'去提交' actionLabel,'teaching:submission:submit' requiredPermission,
           0 overdue,1 actionRequired
@@ -36,7 +36,7 @@ public interface WorkbenchNoticeMapper {
         SELECT CONCAT('TEACHING_RESERVATION_RESULT:',r.id,':',#{userId}), 'reservation','TEACHING_RESERVATION_RESULT',
           IF(r.status='approved','info','warning'),
           CASE r.status WHEN 'approved' THEN '实验预约已通过' WHEN 'rejected' THEN '实验预约已驳回' ELSE '实验预约已取消' END,
-          CONCAT(room.name,' · ',DATE_FORMAT(r.start_time,'%m月%d日 %H:%')),
+          CONCAT(room.name,' · ',DATE_FORMAT(r.start_time,'%m月%d日 %H:%i')),
           'experiment_reservation',r.id,r.updated_at,r.start_time,CONCAT('/teaching/tasks/',r.task_id),'查看预约',
           'teaching:reservation:view',0,0
         FROM experiment_reservation r
@@ -54,7 +54,7 @@ public interface WorkbenchNoticeMapper {
         SELECT CONCAT('ROOM_RESERVATION_RESULT:',r.id,':',#{userId}), 'reservation','ROOM_RESERVATION_RESULT',
           IF(r.status='approved','info','warning'),
           CASE r.status WHEN 'approved' THEN '场地预约已通过' WHEN 'rejected' THEN '场地预约已驳回' ELSE '场地预约已取消' END,
-          CONCAT(room.name,' · ',DATE_FORMAT(r.start_time,'%m月%d日 %H:%')),
+          CONCAT(room.name,' · ',DATE_FORMAT(r.start_time,'%m月%d日 %H:%i')),
           'room_reservation',r.id,r.updated_at,r.start_time,'/rooms','查看预约','room:view',0,0
         FROM room_reservation r JOIN lab_room room ON room.id=r.room_id AND room.deleted=0
         WHERE r.deleted=0 AND r.applicant_id=#{userId} AND r.status IN ('approved','rejected','cancelled')
@@ -72,7 +72,7 @@ public interface WorkbenchNoticeMapper {
         UNION ALL
         SELECT CONCAT('BORROW_RETURN_DUE:',b.id,':',#{userId}), 'equipment','BORROW_RETURN_DUE','warning',
           IF(b.end_time<NOW(),'设备归还已逾期','设备即将到期归还'),
-          CONCAT(e.name,' · 应于',DATE_FORMAT(b.end_time,'%m月%d日 %H:%'),'前归还'),
+          CONCAT(e.name,' · 应于',DATE_FORMAT(b.end_time,'%m月%d日 %H:%i'),'前归还'),
           'equipment_borrow',b.id,b.updated_at,b.end_time,'/equipment','去查看','equipment:view',
           IF(b.end_time<NOW(),1,0),1
         FROM equipment_borrow b JOIN lab_equipment e ON e.id=b.equipment_id AND e.deleted=0
@@ -115,7 +115,7 @@ public interface WorkbenchNoticeMapper {
         SELECT CONCAT('TEACHING_RESERVATION_RESULT:',r.id,':',#{userId}), 'reservation','TEACHING_RESERVATION_RESULT',
           IF(r.status='approved','info','warning'),
           CASE r.status WHEN 'approved' THEN '教学预约已通过' WHEN 'rejected' THEN '教学预约已驳回' ELSE '教学预约已取消' END,
-          CONCAT(room.name,' · ',DATE_FORMAT(r.start_time,'%m月%d日 %H:%')),
+          CONCAT(room.name,' · ',DATE_FORMAT(r.start_time,'%m月%d日 %H:%i')),
           'experiment_reservation',r.id,r.updated_at,r.start_time,CONCAT('/teaching/tasks/',r.task_id),'查看预约',
           'teaching:reservation:view',0,0
         FROM experiment_reservation r JOIN lab_room room ON room.id=r.room_id AND room.deleted=0
@@ -127,7 +127,7 @@ public interface WorkbenchNoticeMapper {
     @Select("""
         SELECT CONCAT('BORROW_APPROVAL:',b.id,':',#{userId}) AS `key`, 'equipment' category,'BORROW_APPROVAL' type,
           'warning' level,'设备借用申请待审批' title,
-          CONCAT(applicant.real_name,'申请借用',e.name,' · ',DATE_FORMAT(b.start_time,'%m月%d日 %H:%')) content,
+          CONCAT(applicant.real_name,'申请借用',e.name,' · ',DATE_FORMAT(b.start_time,'%m月%d日 %H:%i')) content,
           'equipment_borrow' sourceType,b.id sourceId,b.created_at occurredAt,b.start_time dueAt,
           '/equipment' route,'去审批' actionLabel,'equipment:approve' requiredPermission,0 overdue,1 actionRequired
         FROM equipment_borrow b
@@ -136,7 +136,7 @@ public interface WorkbenchNoticeMapper {
         WHERE b.deleted=0 AND b.status='pending' AND (#{userId}=0 OR e.manager_id=#{userId})
         UNION ALL
         SELECT CONCAT('ROOM_RESERVATION_APPROVAL:',r.id,':',#{userId}), 'reservation','ROOM_RESERVATION_APPROVAL',
-          'warning','场地预约申请待审批',CONCAT(applicant.real_name,'申请',room.name,' · ',DATE_FORMAT(r.start_time,'%m月%d日 %H:%')),
+          'warning','场地预约申请待审批',CONCAT(applicant.real_name,'申请',room.name,' · ',DATE_FORMAT(r.start_time,'%m月%d日 %H:%i')),
           'room_reservation',r.id,r.created_at,r.start_time,'/rooms','去审批','room:approve',0,1
         FROM room_reservation r
         JOIN lab_room room ON room.id=r.room_id AND room.deleted=0
@@ -145,7 +145,7 @@ public interface WorkbenchNoticeMapper {
           AND NOT EXISTS (SELECT 1 FROM experiment_reservation er WHERE er.room_reservation_id=r.id AND er.deleted=0)
         UNION ALL
         SELECT CONCAT('TEACHING_RESERVATION_APPROVAL:',r.id,':',#{userId}), 'reservation','TEACHING_RESERVATION_APPROVAL',
-          'warning','教学实验预约待审批',CONCAT(teacher.real_name,'申请',room.name,' · ',DATE_FORMAT(r.start_time,'%m月%d日 %H:%')),
+          'warning','教学实验预约待审批',CONCAT(teacher.real_name,'申请',room.name,' · ',DATE_FORMAT(r.start_time,'%m月%d日 %H:%i')),
           'experiment_reservation',r.id,r.created_at,r.start_time,CONCAT('/teaching/tasks/',r.task_id),'去审批',
           'teaching:reservation:approve',0,1
         FROM experiment_reservation r

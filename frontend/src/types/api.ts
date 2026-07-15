@@ -190,6 +190,15 @@ export interface MenuItem {
   userTypes?: UserType[]
 }
 
+export interface NoticeItem {
+  id: number
+  title: string
+  content: string
+  noticeType: string
+  readFlag: number
+  createdAt: string
+}
+
 export interface BusinessRecord {
   id: number
   code: string

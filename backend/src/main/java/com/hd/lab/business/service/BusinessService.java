@@ -16,6 +16,7 @@ import com.hd.lab.business.dto.StatusRequest;
 import com.hd.lab.business.mapper.BusinessMapper;
 import com.hd.lab.common.BusinessException;
 import com.hd.lab.common.ErrorCode;
+import com.hd.lab.notice.NoticeService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,12 +40,14 @@ public class BusinessService {
 
     private final BusinessMapper businessMapper;
     private final RoomAvailabilityGateway roomAvailabilityGateway;
+    private final NoticeService noticeService;
     private final String frontendBaseUrl;
 
-    public BusinessService(BusinessMapper businessMapper, RoomAvailabilityGateway roomAvailabilityGateway,
+    public BusinessService(BusinessMapper businessMapper, RoomAvailabilityGateway roomAvailabilityGateway, NoticeService noticeService,
                            @Value("${app.qrcode.frontend-base-url:http://localhost:5173}") String frontendBaseUrl) {
         this.businessMapper = businessMapper;
         this.roomAvailabilityGateway = roomAvailabilityGateway;
+        this.noticeService = noticeService;
         this.frontendBaseUrl = frontendBaseUrl;
     }
 
@@ -140,16 +143,19 @@ public class BusinessService {
         roomAvailabilityGateway.assertAvailableForOrdinary(request.getRoomId(), request.getStartTime(), request.getEndTime());
         String reservationNo = nextNo("RR");
         businessMapper.insertReservation(reservationNo, request, applicantId);
+        noticeService.notifyPendingApproval(applicantId, "场地预约", reservationNo, NoticeService.RESERVATION_APPROVAL_PENDING);
         return Map.of("reservationNo", reservationNo, "status", "pending");
     }
 
     @Transactional
     public Map<String, Object> approveReservation(Long id, ApprovalRequest request, Long approveUserId) {
         String status = normalizeApprovalStatus(request.getStatus());
+        Map<String, Object> target = businessMapper.selectReservationNoticeTarget(id);
         int rows = businessMapper.approveReservation(id, status, request.getComment(), approveUserId);
         if (rows == 0) {
             throw badRequest("reservation not found or already approved");
         }
+        noticeApproval(target, "场地预约", NoticeService.RESERVATION_APPROVAL_PENDING, status, request.getComment());
         return Map.of("id", id, "status", status);
     }
 
@@ -166,16 +172,19 @@ public class BusinessService {
         }
         String borrowNo = nextNo("BR");
         businessMapper.insertBorrow(borrowNo, request, applicantId);
+        noticeService.notifyPendingApproval(applicantId, "设备借用", borrowNo, NoticeService.BORROW_APPROVAL_PENDING);
         return Map.of("borrowNo", borrowNo, "status", "pending");
     }
 
     @Transactional
     public Map<String, Object> approveBorrow(Long id, ApprovalRequest request, Long approveUserId) {
         String status = normalizeApprovalStatus(request.getStatus());
+        Map<String, Object> target = businessMapper.selectBorrowNoticeTarget(id);
         int rows = businessMapper.approveBorrow(id, status, request.getComment(), approveUserId);
         if (rows == 0) {
             throw badRequest("borrow record not found or already approved");
         }
+        noticeApproval(target, "设备借用", NoticeService.BORROW_APPROVAL_PENDING, status, request.getComment());
         return Map.of("id", id, "status", status);
     }
 
@@ -260,6 +269,21 @@ public class BusinessService {
     private String nextNo(String prefix) {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
         return prefix + "-" + LocalDateTime.now().format(NO_TIME_FORMATTER) + "-" + suffix;
+    }
+
+    private void noticeApproval(Map<String, Object> target, String applicationType, String pendingNoticeType,
+                                String status, String comment) {
+        if (target == null) {
+            return;
+        }
+        Object receiver = target.get("receiverId");
+        if (!(receiver instanceof Number number)) {
+            return;
+        }
+        String applicationNo = String.valueOf(target.getOrDefault("applicationNo", "-"));
+        String applicationName = String.valueOf(target.getOrDefault("applicationName", ""));
+        noticeService.resolvePendingApproval(applicationNo, pendingNoticeType);
+        noticeService.notifyApprovalResult(number.longValue(), applicationType, applicationNo + (applicationName.isBlank() ? "" : "：" + applicationName), status, comment);
     }
 
     private String nextToken() {

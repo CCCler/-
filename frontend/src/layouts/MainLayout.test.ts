@@ -28,12 +28,11 @@ vi.mock('../stores/app', () => ({
 vi.mock('../stores/auth', () => ({
   useAuthStore: () => ({
     user: { realName: '测试管理员', userType: authState.userType },
+    token: '',
     get permissions() { return authState.permissions },
     get menus() { return authState.menus },
     can: (permission: string) => authState.permissions.includes(permission),
-    hasRole: (...roles: string[]) => roles.some((role) =>
-      role === authState.userType || role === `ROLE_${authState.userType.toUpperCase()}`,
-    ),
+    hasRole: (...roles: string[]) => roles.some((role) => role.replace(/^ROLE_/, '').toLowerCase() === authState.userType),
     logout: authState.logout,
   }),
 }))

@@ -2,6 +2,7 @@ package com.hd.lab.memberc;
 
 import com.hd.lab.common.BusinessException;
 import com.hd.lab.common.ErrorCode;
+import com.hd.lab.notice.NoticeService;
 import com.hd.lab.security.LoginUser;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,9 +33,11 @@ public class MemberCService {
     private static final List<String> APPROVAL_STATUSES = List.of("approved", "rejected");
 
     private final JdbcTemplate jdbcTemplate;
+    private final NoticeService noticeService;
 
-    public MemberCService(JdbcTemplate jdbcTemplate) {
+    public MemberCService(JdbcTemplate jdbcTemplate, NoticeService noticeService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.noticeService = noticeService;
     }
 
     public Map<String, Object> listIotDevices(int page, int size) {
@@ -523,6 +526,7 @@ public class MemberCService {
             ps.setLong(7, applicantId);
             return ps;
         }, keyHolder);
+        noticeService.notifyPendingApproval(applicantId, "耗材领用", applyNo, NoticeService.MATERIAL_APPROVAL_PENDING);
         return Map.of("id", keyHolder.getKey(), "applyNo", applyNo);
     }
 
@@ -536,9 +540,11 @@ public class MemberCService {
         Map<String, Object> application;
         try {
             application = jdbcTemplate.queryForMap("""
-                SELECT id, material_id, quantity, status
-                FROM material_apply
-                WHERE id = ? AND deleted = 0
+                SELECT a.id, a.material_id, a.applicant_id, a.quantity, a.status, a.apply_no,
+                       m.name AS material_name
+                FROM material_apply a
+                INNER JOIN material_item m ON m.id = a.material_id
+                WHERE a.id = ? AND a.deleted = 0
                 """, id);
         } catch (EmptyResultDataAccessException ex) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "material application not found");
@@ -571,6 +577,11 @@ public class MemberCService {
             operatorId,
             "material application " + id + " " + status
         );
+        String applyNo = String.valueOf(application.get("apply_no"));
+        noticeService.resolvePendingApproval(applyNo, NoticeService.MATERIAL_APPROVAL_PENDING);
+        noticeService.notifyApprovalResult(asLong(application.get("applicant_id")), "耗材领用",
+            applyNo + "：" + String.valueOf(application.get("material_name")),
+            status, request.comment());
         return Map.of("id", id, "status", status);
     }
 

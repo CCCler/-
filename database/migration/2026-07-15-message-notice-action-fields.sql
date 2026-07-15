@@ -1,5 +1,7 @@
 -- 为消息通知补充业务跳转与时间窗口字段；幂等执行，不修改 schema/init.sql。
 
+SET NAMES utf8mb4;
+
 SET @ddl = IF(
   EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='message_notice' AND COLUMN_NAME='related_biz_type'),
   'SELECT 1',

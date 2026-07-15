@@ -2,7 +2,7 @@
 import * as Icons from '@element-plus/icons-vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type CSSProperties } from 'vue'
 import { ApiBusinessError } from '../api/client'
-import { aiApi, businessApi, memberCApi } from '../api/modules'
+import { aiApi, businessApi, extensionApi, memberCApi } from '../api/modules'
 import { useAiDraftStore } from '../stores/aiDraft'
 import type { AiActionPreview, AiActionType, AiAnalysis, AiCapabilityAction, AiChatMessage, AiIntent, AiPageContext, AiDraft, AiWorkflow, AiWorkflowStep, BusinessRecord } from '../types/api'
 
@@ -43,6 +43,13 @@ type MessageBlock = {
   rows?: string[][]
 }
 
+type SafetyQualification = {
+  qualified?: boolean
+  requiredCount?: number
+  passedCount?: number
+  studiedCount?: number
+}
+
 const POSITION_STORAGE_KEY = 'ai-assistant-panel-position-v5'
 const VIEWPORT_GUTTER = 16
 let lastMessageId = 0
@@ -69,6 +76,7 @@ const error = ref('')
 const capabilitiesError = ref('')
 const capabilities = ref<AiCapabilityAction[]>([])
 const capabilitiesLoaded = ref(false)
+const safetyQualification = ref<SafetyQualification | null>(null)
 const draftStore = useAiDraftStore()
 const workflow = ref<AiWorkflow | null>(null)
 const workflowSummaries = ref<Array<Pick<AiWorkflow, 'id' | 'workflowNo' | 'title' | 'status' | 'currentStep'>>>([])
@@ -88,6 +96,11 @@ const workflowForm = reactive<Record<string, string | number>>({
 const directForm = reactive<Record<string, string | number>>({
   roomId: '', equipmentId: '', materialId: '', quantity: 1, purpose: '', startTime: '', endTime: '', participantCount: 1,
 })
+const safetySelfCheck = reactive({
+  admission: false,
+  experiment: false,
+  emergency: false,
+})
 const messages = ref<UiMessage[]>([welcomeMessage()])
 const listRef = ref<HTMLElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
@@ -97,6 +110,7 @@ const viewportWidth = ref(typeof window === 'undefined' ? 1024 : window.innerWid
 let dragStart: { pointerX: number; pointerY: number; panelX: number; panelY: number } | null = null
 
 const canSend = computed(() => input.value.trim().length > 0 && !loading.value)
+const isStudent = computed(() => props.pageContext.recordSummary?.userType === 'student')
 const hasConversation = computed(() => messages.value.some((message) => message.role === 'user'))
 const conversationMessages = computed(() => hasConversation.value ? messages.value.slice(1) : [])
 const displayError = computed(() => error.value || capabilitiesError.value)
@@ -105,8 +119,9 @@ const panelStyle = computed<CSSProperties>(() => {
   if (!position.value || isMobileViewport.value) return {}
   return { position: 'fixed', left: `${position.value.x}px`, top: `${position.value.y}px`, right: 'auto', bottom: 'auto' }
 })
-const quickActions = computed(() => capabilities.value
-  .filter((action) => {
+const quickActions = computed(() => {
+  const matchingActions = capabilities.value
+    .filter((action) => {
     if (action.intent === 'draft_approval') return ['equipment', 'rooms', 'materials'].includes(props.pageContext.module ?? '')
     return !action.module || action.module === props.pageContext.module || (action.intent === 'draft_reservation' && props.pageContext.module === 'equipment')
   })
@@ -118,8 +133,24 @@ const quickActions = computed(() => capabilities.value
       return { ...action, label: '生成借用用途', prompt: '请根据当前设备信息起草设备借用用途。' }
     }
     return action
-  }))
+  })
+  if (!isStudent.value) return matchingActions
+  return matchingActions.filter((action) => !['analyze_operations', 'draft_approval', 'draft_safety'].includes(action.intent))
+})
 const workflowStep = computed(() => workflow.value?.steps.find((step) => step.stepKey === workflow.value?.currentStep) ?? null)
+const canConfirmSafetySelfCheck = computed(() => !isStudent.value || (
+  safetyQualification.value?.qualified === true
+  && safetySelfCheck.admission
+  && safetySelfCheck.experiment
+  && safetySelfCheck.emergency
+))
+const safetyQualificationText = computed(() => {
+  if (!isStudent.value) return ''
+  if (!safetyQualification.value) return '正在核验安全准入资格，请稍候。'
+  if (safetyQualification.value.qualified) return '安全准入资格已通过。'
+  const { passedCount = 0, requiredCount = 0 } = safetyQualification.value
+  return `安全准入暂未完成（已完成 ${passedCount}/${requiredCount} 项）。请先完成安全学习和承诺确认。`
+})
 const directActionType = computed<AiActionType | null>(() => ({
   equipment: 'equipment_borrow',
   rooms: 'room_reservation',
@@ -208,6 +239,7 @@ async function reloadAssistant(force = false) {
     workflowResources.equipment = []
     workflowResources.materials = []
   }
+  await loadSafetyQualification()
   try {
     if (!capabilitiesLoaded.value) {
       capabilities.value = (await aiApi.capabilities()).actions ?? []
@@ -225,6 +257,19 @@ async function reloadAssistant(force = false) {
   }
   await loadWorkflowResources()
   refreshing.value = false
+}
+
+async function loadSafetyQualification() {
+  if (!isStudent.value) {
+    safetyQualification.value = null
+    return
+  }
+  try {
+    safetyQualification.value = await extensionApi.safetyTrainingQualification() as SafetyQualification
+  } catch (exception) {
+    safetyQualification.value = null
+    logAssistantError('safety qualification', exception)
+  }
 }
 
 function retryAssistant() {
@@ -457,11 +502,6 @@ function stopDragging() {
   window.removeEventListener('pointerup', stopDragging)
 }
 
-function resetPosition() {
-  position.value = null
-  window.localStorage.removeItem(POSITION_STORAGE_KEY)
-}
-
 function handleViewportResize() {
   viewportWidth.value = window.innerWidth
   void nextTick().then(() => clampPositionToViewport())
@@ -509,6 +549,11 @@ const stepLabels: Record<AiWorkflowStep['stepKey'], string> = {
   safety_check: '安全检查',
 }
 
+function stepLabel(stepKey: AiWorkflowStep['stepKey']) {
+  if (stepKey === 'safety_check' && isStudent.value) return '安全自查'
+  return stepLabels[stepKey]
+}
+
 const stepStatusLabels: Record<string, string> = {
   completed: '已完成',
   in_progress: '进行中',
@@ -524,6 +569,10 @@ function stepStatusLabel(status: string) {
 
 function syncWorkflowForm(step: AiWorkflowStep | null) {
   Object.assign(workflowForm, { roomId: '', equipmentId: '', materialId: '', quantity: 1, purpose: '', startTime: '', endTime: '', participantCount: 1 }, step?.draft ?? {})
+}
+
+function resetSafetySelfCheck() {
+  Object.assign(safetySelfCheck, { admission: false, experiment: false, emergency: false })
 }
 
 const statusLabels: Record<string, string> = {
@@ -613,6 +662,7 @@ async function startWorkflow() {
   try {
     workflow.value = await aiApi.createWorkflow({ title: '实验活动筹备' })
     syncWorkflowForm(workflowStep.value)
+    resetSafetySelfCheck()
     await loadWorkflowResources()
     actionPreview.value = null
     workflowSummaries.value = [{ id: workflow.value.id, workflowNo: workflow.value.workflowNo, title: workflow.value.title, status: workflow.value.status, currentStep: workflow.value.currentStep }, ...workflowSummaries.value]
@@ -628,6 +678,7 @@ async function resumeWorkflow(id: number) {
   try {
     workflow.value = await aiApi.workflow(id)
     syncWorkflowForm(workflowStep.value)
+    resetSafetySelfCheck()
     await loadWorkflowResources()
     actionPreview.value = null
   } catch (exception) {
@@ -680,6 +731,10 @@ async function confirmWorkflowAction() {
 
 async function confirmSafety() {
   if (!workflow.value) return
+  if (!canConfirmSafetySelfCheck.value) {
+    error.value = '请先确认安全准入资格，并完成本次实验的全部安全自查项。'
+    return
+  }
   workflowLoading.value = true
   try {
     workflow.value = await aiApi.confirmSafety(workflow.value.id)
@@ -739,16 +794,6 @@ async function scrollToBottom() {
             @click="reloadAssistant(true)"
           >
             <el-icon :class="{ 'is-rotating': refreshing }"><Icons.Refresh /></el-icon>
-          </button>
-          <button
-            v-if="!isMobileViewport"
-            type="button"
-            aria-label="恢复 AI 助手默认位置"
-            title="恢复默认位置"
-            @pointerdown.stop
-            @click="resetPosition"
-          >
-            <el-icon><Icons.RefreshLeft /></el-icon>
           </button>
           <button type="button" aria-label="关闭助手" title="关闭助手" @pointerdown.stop @click="open = false">
             <el-icon><Icons.Close /></el-icon>
@@ -831,10 +876,10 @@ async function scrollToBottom() {
           <template v-if="workflow">
             <div class="ai-workflow__steps">
               <span v-for="step in workflow.steps" :key="step.id" :class="`is-${step.status}`">
-                {{ stepLabels[step.stepKey] }}（{{ stepStatusLabel(step.status) }}）
+                {{ stepLabel(step.stepKey) }}（{{ stepStatusLabel(step.status) }}）
               </span>
             </div>
-            <p v-if="workflowStep" class="ai-workflow__current">当前步骤：{{ stepLabels[workflowStep.stepKey] }}（{{ stepStatusLabel(workflowStep.status) }}）</p>
+            <p v-if="workflowStep" class="ai-workflow__current">当前步骤：{{ stepLabel(workflowStep.stepKey) }}（{{ stepStatusLabel(workflowStep.status) }}）</p>
             <div v-if="workflowStep && workflowStep.stepKey !== 'safety_check'" class="ai-workflow__form">
               <template v-if="workflowStep.stepKey === 'room_reservation'">
                 <select v-model="workflowForm.roomId" :disabled="resourceLoading" aria-label="选择实验室">
@@ -864,8 +909,19 @@ async function scrollToBottom() {
               <button v-if="!actionPreview" type="button" :disabled="workflowLoading" @click="previewWorkflowStep">生成执行预览</button>
             </div>
             <div v-else-if="workflowStep?.stepKey === 'safety_check'" class="ai-workflow__safety">
-              <p>请确认场地、设备、耗材与人员安全要求均已核对完成。</p>
-              <button type="button" :disabled="workflowLoading" @click="confirmSafety">完成安全检查</button>
+              <template v-if="isStudent">
+                <p data-test="ai-safety-qualification">{{ safetyQualificationText }}</p>
+                <div class="ai-workflow__safety-checklist" data-test="ai-safety-self-check">
+                  <label><input v-model="safetySelfCheck.admission" type="checkbox" :disabled="safetyQualification?.qualified !== true" />我已确认安全准入资格有效。</label>
+                  <label><input v-model="safetySelfCheck.experiment" type="checkbox" :disabled="safetyQualification?.qualified !== true" />我已核对本次实验的场地、设备、耗材与个人防护要求。</label>
+                  <label><input v-model="safetySelfCheck.emergency" type="checkbox" :disabled="safetyQualification?.qualified !== true" />我已了解风险提示、应急处置方式与隐患上报要求。</label>
+                </div>
+                <p v-if="safetyQualification?.qualified !== true" class="ai-workflow__safety-tip">完成安全学习和承诺确认后，才可确认本次实验安全自查。</p>
+              </template>
+              <p v-else>请确认场地、设备、耗材与人员安全要求均已核对完成。</p>
+              <button type="button" :disabled="workflowLoading || !canConfirmSafetySelfCheck" @click="confirmSafety">
+                {{ isStudent ? '确认完成安全自查' : '完成安全检查' }}
+              </button>
             </div>
             <div v-if="actionPreview" class="ai-action-preview" data-test="ai-action-preview">
               <strong>{{ actionPreview.summary }}</strong>
@@ -1429,6 +1485,33 @@ async function scrollToBottom() {
   color: #526b64;
   font-size: 12px;
   line-height: 1.6;
+}
+
+.ai-workflow__safety-checklist {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.ai-workflow__safety-checklist label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #526b64;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ai-workflow__safety-checklist input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: #1f6f5c;
+}
+
+.ai-workflow__safety-tip {
+  color: #9a6700 !important;
 }
 
 .ai-action-preview {

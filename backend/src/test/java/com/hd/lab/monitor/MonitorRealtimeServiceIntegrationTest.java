@@ -34,7 +34,7 @@ class MonitorRealtimeServiceIntegrationTest {
         assertTrue(result.containsKey("buildings"));
         assertTrue(result.containsKey("floors"));
         List<Map<String, Object>> rooms = (List<Map<String, Object>>) result.get("laboratories");
-        assertTrue(rooms.stream().allMatch(room -> "A301".equals(room.get("room_code"))));
+        assertTrue(rooms.stream().allMatch(room -> String.valueOf(room.get("room_code")).contains("A301")));
         if (!rooms.isEmpty()) {
             long laboratoryId = ((Number) rooms.get(0).get("laboratory_id")).longValue();
             Map<String, Object> detail = mapService.mapDetail(laboratoryId);

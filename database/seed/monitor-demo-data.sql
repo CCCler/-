@@ -2,6 +2,7 @@
 -- 前提：已导入 demo-data.sql（lab_room/lab_equipment/iot_device 基础数据）
 --     已导入所有 operation-monitor*.sql 建表脚本
 
+SET NAMES utf8mb4;
 USE lab_management;
 SET NAMES utf8mb4;
 

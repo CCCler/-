@@ -474,6 +474,14 @@ public interface BusinessMapper {
     int approveReservation(@Param("id") Long id, @Param("status") String status, @Param("comment") String comment,
                            @Param("approveUserId") Long approveUserId);
 
+    @Select("""
+        SELECT rr.applicant_id AS receiverId, rr.reservation_no AS applicationNo, lr.name AS applicationName
+        FROM room_reservation rr
+        LEFT JOIN lab_room lr ON lr.id = rr.room_id
+        WHERE rr.id = #{id} AND rr.deleted = 0
+        """)
+    Map<String, Object> selectReservationNoticeTarget(@Param("id") Long id);
+
     @Insert("""
         INSERT INTO equipment_borrow
         (borrow_no, equipment_id, applicant_id, start_time, end_time, purpose, status,
@@ -497,6 +505,14 @@ public interface BusinessMapper {
         """)
     int approveBorrow(@Param("id") Long id, @Param("status") String status, @Param("comment") String comment,
                       @Param("approveUserId") Long approveUserId);
+
+    @Select("""
+        SELECT eb.applicant_id AS receiverId, eb.borrow_no AS applicationNo, le.name AS applicationName
+        FROM equipment_borrow eb
+        LEFT JOIN lab_equipment le ON le.id = eb.equipment_id
+        WHERE eb.id = #{id} AND eb.deleted = 0
+        """)
+    Map<String, Object> selectBorrowNoticeTarget(@Param("id") Long id);
 
     @Update("""
         UPDATE lab_equipment

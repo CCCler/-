@@ -1,4 +1,5 @@
 -- 学生只保留任务、提交、成绩、预约和实验过程等个人教学业务权限。
+SET NAMES utf8mb4;
 -- 教学总览与教学数据分析属于教学统计页面，不向学生角色开放。
 DELETE rp
 FROM sys_role_permission rp

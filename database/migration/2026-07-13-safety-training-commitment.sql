@@ -1,4 +1,5 @@
 -- 安全培训学习记录与承诺确认：资料发布、阅读确认、准入状态留痕。
+SET NAMES utf8mb4;
 CREATE TABLE IF NOT EXISTS safety_training_material (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   training_no VARCHAR(64) NOT NULL,

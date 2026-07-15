@@ -428,6 +428,10 @@ describe('BusinessListView', () => {
         participantCount: 1,
       }),
     )
+    expect(apiMocks.list).toHaveBeenCalledWith(
+      'rooms',
+      expect.objectContaining({ page: 1, size: 10, _: expect.any(Number) }),
+    )
   })
 
   it('disables occupied room reservation slots', async () => {

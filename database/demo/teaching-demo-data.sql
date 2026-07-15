@@ -2,6 +2,7 @@
 -- 适用范围：本地演示、答辩展示、功能验收。
 -- 安全约束：仅 INSERT；不删除、不清空、不修改既有业务记录；可重复执行。
 -- 前置条件见 database/demo/README.md。
+SET NAMES utf8mb4;
 
 SET NAMES utf8mb4;
 START TRANSACTION;

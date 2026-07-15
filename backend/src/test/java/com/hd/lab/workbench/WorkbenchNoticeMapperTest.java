@@ -33,4 +33,18 @@ class WorkbenchNoticeMapperTest {
             .contains("(#{userId}=0 OR o.handler_id=#{userId}")
             .contains("(#{userId}=0 OR room.manager_id=#{userId})");
     }
+
+    @Test
+    void formatsNoticeMinutesInsteadOfRenderingALiteralPercentSign() throws NoSuchMethodException {
+        for (String methodName : new String[]{"selectStudentNotices", "selectTeacherNotices", "selectLabManagerNotices"}) {
+            Select query = WorkbenchNoticeMapper.class
+                .getMethod(methodName, Long.class)
+                .getAnnotation(Select.class);
+            String sql = String.join(" ", Arrays.asList(query.value()));
+
+            assertThat(sql)
+                .contains("%H:%i")
+                .doesNotContain("%H:%')");
+        }
+    }
 }

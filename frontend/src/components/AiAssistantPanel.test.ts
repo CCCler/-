@@ -15,6 +15,7 @@ const workflowMock = vi.hoisted(() => vi.fn())
 const cancelWorkflowMock = vi.hoisted(() => vi.fn())
 const businessListMock = vi.hoisted(() => vi.fn())
 const materialItemsMock = vi.hoisted(() => vi.fn())
+const safetyTrainingQualificationMock = vi.hoisted(() => vi.fn())
 
 vi.mock('../api/modules', () => ({
   aiApi: {
@@ -33,6 +34,9 @@ vi.mock('../api/modules', () => ({
   memberCApi: {
     materialItems: materialItemsMock,
   },
+  extensionApi: {
+    safetyTrainingQualification: safetyTrainingQualificationMock,
+  },
 }))
 
 describe('AiAssistantPanel', () => {
@@ -49,6 +53,7 @@ describe('AiAssistantPanel', () => {
     cancelWorkflowMock.mockReset()
     businessListMock.mockReset()
     materialItemsMock.mockReset()
+    safetyTrainingQualificationMock.mockReset()
     capabilitiesMock.mockResolvedValue({ actions: [] })
     workflowsMock.mockResolvedValue([])
     businessListMock.mockImplementation((module: string) => Promise.resolve({
@@ -61,6 +66,7 @@ describe('AiAssistantPanel', () => {
       records: [{ id: 6, code: 'MAT-001', name: '防护手套', status: 'enabled', owner: '', updatedAt: '' }],
       total: 1, page: 1, size: 100,
     })
+    safetyTrainingQualificationMock.mockResolvedValue({ qualified: false, requiredCount: 1, passedCount: 0, studiedCount: 0 })
   })
 
   it('opens the floating panel and sends page-aware chat requests', async () => {
@@ -302,7 +308,7 @@ describe('AiAssistantPanel', () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight })
   })
 
-  it('restores a saved desktop position, keeps the closed trigger in its default corner, and hides drag controls on mobile', async () => {
+  it('restores a saved desktop position, keeps the closed trigger in its default corner, and omits the reset-position button', async () => {
     window.localStorage.setItem('ai-assistant-panel-position-v5', JSON.stringify({ x: 88, y: 66 }))
     const wrapper = mount(AiAssistantPanel, {
       props: { pageContext: { route: '/dashboard', title: '工作台' } },
@@ -314,20 +320,7 @@ describe('AiAssistantPanel', () => {
     await wrapper.find('[aria-label="关闭助手"]').trigger('click')
     expect(wrapper.find('[data-test="ai-panel"]').exists()).toBe(false)
     expect(wrapper.find('.ai-assistant').attributes('style')).toBeUndefined()
-
-    await wrapper.find('[data-test="ai-trigger"]').trigger('click')
-    await wrapper.find('[aria-label="恢复 AI 助手默认位置"]').trigger('click')
-    expect(window.localStorage.getItem('ai-assistant-panel-position-v5')).toBeNull()
-
-    const originalWidth = window.innerWidth
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 })
-    const mobileWrapper = mount(AiAssistantPanel, {
-      props: { pageContext: { route: '/dashboard', title: '工作台' } },
-      global: { stubs: { ElIcon: { template: '<i><slot /></i>' } } },
-    })
-    await mobileWrapper.find('[data-test="ai-trigger"]').trigger('click')
-    expect(mobileWrapper.find('[aria-label="恢复 AI 助手默认位置"]').exists()).toBe(false)
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
+    expect(wrapper.find('[aria-label="恢复 AI 助手默认位置"]').exists()).toBe(false)
   })
 
   it('renders common AI response structures as safe text instead of HTML', async () => {
@@ -446,6 +439,50 @@ describe('AiAssistantPanel', () => {
 
     expect(wrapper.find('[data-test="ai-quick-actions"]').text()).toContain('生成整改说明')
     expect(wrapper.find('[data-test="ai-quick-actions"]').text()).not.toContain('生成审批意见')
+  })
+
+  it('uses safety self-check wording without adding student-only recommended questions', async () => {
+    safetyTrainingQualificationMock.mockResolvedValue({ qualified: true, requiredCount: 1, passedCount: 1, studiedCount: 1 })
+    createWorkflowMock.mockResolvedValue({
+      id: 10, workflowNo: 'AIW-10', title: '实验活动筹备', status: 'in_progress', currentStep: 'safety_check', input: {},
+      steps: [{ id: 13, stepKey: 'safety_check', stepOrder: 4, status: 'in_progress', draft: {} }],
+    })
+    capabilitiesMock.mockResolvedValue({
+      actions: [
+        { intent: 'analyze_operations', label: '分析本模块数据', prompt: '分析数据', draft: false },
+        { intent: 'explain_page', label: '解释当前页', prompt: '解释页面', draft: false },
+      ],
+    })
+    const wrapper = mount(AiAssistantPanel, {
+      props: {
+        pageContext: {
+          route: '/rooms', title: '场地预约', module: 'rooms', recordSummary: { userType: 'student' },
+        },
+      },
+      global: { stubs: { ElIcon: { template: '<i><slot /></i>' } } },
+    })
+
+    await wrapper.find('[data-test="ai-trigger"]').trigger('click')
+    await flushPromises()
+
+    const quickActionText = wrapper.find('[data-test="ai-quick-actions"]').text()
+    expect(quickActionText).toContain('解释当前页')
+    expect(quickActionText).not.toContain('查看我的安全准入')
+    expect(quickActionText).not.toContain('生成本次实验安全自查')
+    expect(quickActionText).not.toContain('报告安全隐患')
+    expect(quickActionText).not.toContain('分析本模块数据')
+
+    await wrapper.find('[data-test="ai-workflow"] button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.ai-workflow__steps').text()).toContain('安全自查（进行中）')
+    expect(wrapper.find('[data-test="ai-safety-qualification"]').text()).toContain('安全准入资格已通过')
+    const checks = wrapper.findAll('[data-test="ai-safety-self-check"] input')
+    expect(checks).toHaveLength(3)
+    const confirmButton = wrapper.findAll('[data-test="ai-workflow"] button').find((button) => button.text().includes('确认完成安全自查'))
+    expect(confirmButton!.attributes('disabled')).toBeDefined()
+    for (const check of checks) await check.setValue(true)
+    expect(confirmButton!.attributes('disabled')).toBeUndefined()
   })
 
   it('does not expose a duplicate direct application entry', async () => {

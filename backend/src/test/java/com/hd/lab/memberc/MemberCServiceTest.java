@@ -1,9 +1,12 @@
 package com.hd.lab.memberc;
 
 import com.hd.lab.security.LoginUser;
+import com.hd.lab.notice.NoticeService;
 import com.hd.lab.system.entity.SysUser;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCreator;
+import org.springframework.jdbc.support.KeyHolder;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -16,13 +19,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class MemberCServiceTest {
 
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
-    private final MemberCService service = new MemberCService(jdbcTemplate);
+    private final NoticeService noticeService = mock(NoticeService.class);
+    private final MemberCService service = new MemberCService(jdbcTemplate, noticeService);
 
     @Test
     void studentMaterialApplicationQueryKeepsFilterSeparatedFromOrderBy() {
@@ -37,12 +42,34 @@ class MemberCServiceTest {
     }
 
     @Test
+    void creatingMaterialApplicationNotifiesReviewers() {
+        doAnswer(invocation -> {
+            KeyHolder keyHolder = invocation.getArgument(1);
+            keyHolder.getKeyList().add(Map.of("GENERATED_KEY", 5L));
+            return 1;
+        }).when(jdbcTemplate).update(any(PreparedStatementCreator.class), any(KeyHolder.class));
+
+        Map<String, Object> result = service.createMaterialApplication(
+            new MemberCRequests.MaterialApplicationRequest(9L, null, new BigDecimal("2.00"), "课程实验"),
+            studentLoginUser(4L)
+        );
+
+        assertThat(result).containsEntry("id", 5L);
+        verify(noticeService).notifyPendingApproval(
+            eq(4L), eq("耗材领用"), org.mockito.ArgumentMatchers.startsWith("MA-"),
+            eq(NoticeService.MATERIAL_APPROVAL_PENDING));
+    }
+
+    @Test
     void approvingMaterialApplicationDeductsBatchStockAndWritesStockFlow() {
         Map<String, Object> application = new LinkedHashMap<>();
         application.put("id", 5L);
         application.put("material_id", 9L);
         application.put("quantity", new BigDecimal("3.00"));
         application.put("status", "pending");
+        application.put("applicant_id", 4L);
+        application.put("apply_no", "MA-20260715-001");
+        application.put("material_name", "一次性手套");
 
         Map<String, Object> batch = new LinkedHashMap<>();
         batch.put("id", 20L);
@@ -82,6 +109,8 @@ class MemberCServiceTest {
             2L,
             5L
         );
+        verify(noticeService).resolvePendingApproval("MA-20260715-001", NoticeService.MATERIAL_APPROVAL_PENDING);
+        verify(noticeService).notifyApprovalResult(4L, "耗材领用", "MA-20260715-001：一次性手套", "approved", "ok");
     }
 
     @Test

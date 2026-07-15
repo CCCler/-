@@ -723,14 +723,15 @@ async function submitCreate() {
       materialApplicationSubmitted = true
     }
     createVisible.value = false
-    if (moduleName.value !== 'rooms') {
-      try {
-        await load()
-      } catch (error) {
-        if (!materialApplicationSubmitted) throw error
-        ElMessage.warning('耗材申请已提交，但列表刷新失败，请手动刷新')
-        return
+    try {
+      await load(1, true)
+      if (moduleName.value === 'rooms') {
+        await loadRoomCalendar()
       }
+    } catch (error) {
+      if (!materialApplicationSubmitted) throw error
+      ElMessage.warning('耗材申请已提交，但列表刷新失败，请手动刷新')
+      return
     }
     if (materialApplicationSubmitted) ElMessage.success('耗材申请已提交')
   } catch (error) {
