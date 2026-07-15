@@ -220,6 +220,7 @@ const menuCatalog: MenuItem[] = [
 ]
 
 const studentHiddenMenuPaths = new Set(['/dashboard', '/iot', '/efficiency', '/teaching/tasks', '/sample'])
+const teacherHiddenMenuGroups = new Set(['工作台', '运行监控', '数据分析'])
 const SIDEBAR_EXPANDED_GROUPS_KEY = 'lab-sidebar-expanded-groups'
 
 const menuGroupDefinitions = [
@@ -262,6 +263,7 @@ const availableMenus = computed(() => {
 
 const navGroups = computed(() => {
   return menuGroupDefinitions
+    .filter((group) => !isTeacher.value || !teacherHiddenMenuGroups.has(group.name))
     .map((group) => ({
       ...group,
       menus: group.paths

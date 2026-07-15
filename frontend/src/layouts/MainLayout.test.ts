@@ -31,6 +31,9 @@ vi.mock('../stores/auth', () => ({
     get permissions() { return authState.permissions },
     get menus() { return authState.menus },
     can: (permission: string) => authState.permissions.includes(permission),
+    hasRole: (...roles: string[]) => roles.some((role) =>
+      role === authState.userType || role === `ROLE_${authState.userType.toUpperCase()}`,
+    ),
     logout: authState.logout,
   }),
 }))
@@ -219,6 +222,22 @@ describe('MainLayout sidebar', () => {
     expect(sidebarText).not.toContain('实验任务管理')
     expect(sidebarText).not.toContain('样品送检')
     expect(sidebarText).toContain('实验报告提交')
+  })
+
+  it('hides workbench, monitoring, and data analysis groups from teachers', () => {
+    authState.userType = 'teacher'
+    authState.permissions = allMenuPermissions
+
+    const wrapper = mountLayout()
+    const groupNames = wrapper.findAll('[data-test="sidebar-group"]')
+      .map((group) => group.attributes('data-group'))
+
+    expect(groupNames).not.toContain('工作台')
+    expect(groupNames).not.toContain('运行监控')
+    expect(groupNames).not.toContain('数据分析')
+    expect(groupNames).toContain('教学科研')
+    expect(wrapper.text()).toContain('教师工作台')
+    expect(wrapper.text()).toContain('教学数据分析')
   })
 
   it('keeps account actions in the sidebar instead of the topbar', async () => {
