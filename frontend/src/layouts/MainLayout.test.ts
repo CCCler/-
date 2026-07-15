@@ -94,7 +94,7 @@ describe('MainLayout sidebar', () => {
       '工作台', '实验室运营', '运行监控', '数据分析', '教学科研', '数字孪生与扩展', '系统管理',
     ])
     expect(groups.map((group) => group.findAll('[data-index]').map((menu) => menu.attributes('data-index')))).toEqual([
-      ['/dashboard'],
+      ['/dashboard', '/notices'],
       ['/equipment', '/rooms', '/materials', '/safety'],
       ['/iot', '/monitor', '/monitor/realtime', '/monitor/alarms', '/monitor/dashboard'],
       ['/monitor/energy', '/efficiency', '/monitor/analysis', '/monitor/reports'],
@@ -173,7 +173,8 @@ describe('MainLayout sidebar', () => {
     })
 
     const sidebarText = wrapper.find('[data-test="desktop-sidebar"]').text()
-    expect(sidebarText).not.toContain('工作台')
+    expect(sidebarText).not.toContain('工作台概览')
+    expect(sidebarText).toContain('重要通知')
     expect(sidebarText).not.toContain('运行监控')
     expect(sidebarText).not.toContain('环境监测')
     expect(sidebarText).not.toContain('效能管理')
@@ -212,7 +213,8 @@ describe('MainLayout sidebar', () => {
     })
 
     const sidebarText = wrapper.find('[data-test="desktop-sidebar"]').text()
-    expect(sidebarText).not.toContain('工作台')
+    expect(sidebarText).not.toContain('工作台概览')
+    expect(sidebarText).toContain('重要通知')
     expect(sidebarText).not.toContain('运行监控')
     expect(sidebarText).not.toContain('实验任务管理')
     expect(sidebarText).not.toContain('样品送检')

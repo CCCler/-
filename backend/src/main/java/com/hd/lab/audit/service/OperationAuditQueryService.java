@@ -58,8 +58,21 @@ public class OperationAuditQueryService {
             FROM operation_log
             """ + parts.sql, parts.args.toArray());
         Map<String,Object> result = new LinkedHashMap<>(row);
-        result.put("todayCount", jdbc.queryForObject("SELECT COUNT(*) FROM operation_log WHERE created_at>=CURRENT_DATE", Long.class));
+        result.put("todayCount", jdbc.queryForObject(
+                "SELECT COUNT(*) FROM operation_log" + parts.sql + " AND created_at>=CURRENT_DATE",
+                Long.class,
+                parts.args.toArray()));
         return result;
+    }
+
+    public List<Map<String,Object>> modules() {
+        return jdbc.queryForList("""
+            SELECT module,COUNT(*) AS count
+            FROM operation_log
+            WHERE module IS NOT NULL AND module<>''
+            GROUP BY module
+            ORDER BY COUNT(*) DESC,module
+            """);
     }
 
     public List<Map<String,Object>> export(OperationAuditQuery q) { return page(new OperationAuditQuery(1,100,q.startTime(),q.endTime(),q.operatorId(),q.username(),q.module(),q.operationType(),q.action(),q.success(),q.method(),q.uri(),q.traceId(),q.keyword())).getRecords(); }

@@ -68,7 +68,8 @@ watch(() => route.fullPath, () => {
 })
 
 const menuCatalog: MenuItem[] = [
-  { path: '/dashboard', title: '工作台', icon: 'DataBoard', permission: 'dashboard:view' },
+  { path: '/dashboard', title: '工作台概览', icon: 'DataBoard', permission: 'dashboard:view' },
+  { path: '/notices', title: '重要通知', icon: 'Bell', permission: 'dashboard:view' },
   { path: '/equipment', title: '设备管理', icon: 'Cpu', permission: 'equipment:view' },
   { path: '/rooms', title: '场地预约', icon: 'OfficeBuilding', permission: 'room:view' },
   { path: '/safety', title: '安全管理', icon: 'Warning', permission: 'safety:view' },
@@ -100,7 +101,7 @@ const studentHiddenMenuPaths = new Set(['/dashboard', '/iot', '/efficiency', '/t
 const SIDEBAR_EXPANDED_GROUPS_KEY = 'lab-sidebar-expanded-groups'
 
 const menuGroupDefinitions = [
-  { name: '工作台', paths: ['/dashboard'] },
+  { name: '工作台', paths: ['/dashboard', '/notices'] },
   { name: '实验室运营', paths: ['/equipment', '/rooms', '/materials', '/safety'] },
   { name: '运行监控', paths: ['/iot', '/monitor', '/monitor/realtime', '/monitor/alarms', '/monitor/dashboard'] },
   { name: '数据分析', paths: ['/monitor/energy', '/efficiency', '/monitor/analysis', '/monitor/reports'] },
@@ -121,7 +122,10 @@ const menuGroupDefinitions = [
 ]
 
 const availableMenus = computed(() => {
-  const menus = auth.menus.length ? auth.menus : menuCatalog
+  const workbenchPaths = new Set(['/dashboard', '/notices'])
+  const menus = auth.menus.length
+    ? [...auth.menus.filter((menu) => !workbenchPaths.has(menu.path)), ...menuCatalog.filter((menu) => workbenchPaths.has(menu.path))]
+    : menuCatalog
   return menus.filter((menu) => {
     if (isStudent.value && (studentHiddenMenuPaths.has(menu.path) || menu.path.startsWith('/monitor'))) return false
     return !menu.permission || auth.can(menu.permission)

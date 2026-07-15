@@ -35,6 +35,7 @@ export const routes: RouteRecordRaw[] = [
     component: lazyLayout('../layouts/MainLayout.vue'),
     children: [
       { path: 'dashboard', component: lazyView('../views/DashboardView.vue'), meta: { title: '工作台', permission: 'dashboard:view' } },
+      { path: 'notices', component: lazyView('../views/ImportantNoticesView.vue'), meta: { title: '重要通知', permission: 'dashboard:view' } },
       { path: 'equipment', component: lazyView('../views/BusinessListView.vue'), meta: { title: '设备管理', module: 'equipment', permission: 'equipment:view' } },
       { path: 'rooms', component: lazyView('../views/BusinessListView.vue'), meta: { title: '场地预约', module: 'rooms', permission: 'room:view' } },
       { path: 'iot', component: lazyView('../views/IotView.vue'), meta: { title: '环境监测', permission: 'iot:view' } },
@@ -96,7 +97,7 @@ router.beforeEach(async (to) => {
     return { path: '/dashboard' }
   }
   const isStudent = auth.user?.userType === 'student' || auth.hasRole('student')
-  const allowBeforeQualification = ['/dashboard', '/teaching/safety-access']
+  const allowBeforeQualification = ['/dashboard', '/notices', '/teaching/safety-access']
   if (isStudent && !to.meta.public && !allowBeforeQualification.includes(to.path)) {
     try {
       const qualification = await extensionApi.safetyTrainingQualification()
