@@ -15,21 +15,65 @@ import com.hd.lab.teaching.vo.SubmissionHistoryVO;
 import com.hd.lab.teaching.vo.SubmissionVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class TeachingSubmissionService {
+
+    private static final long MAX_SUBMISSION_FILE_SIZE = 20L * 1024 * 1024;
 
     private final TeachingSubmissionMapper mapper;
 
     public TeachingSubmissionService(TeachingSubmissionMapper mapper) {
         this.mapper = mapper;
+    }
+
+    public Map<String,Object> uploadSubmissionFile(MultipartFile file, LoginUser user) {
+        requireStudent(user);
+        if (file == null || file.isEmpty()) badRequest("附件不能为空");
+        if (file.getSize() > MAX_SUBMISSION_FILE_SIZE) badRequest("单个附件不能超过 20MB");
+        try {
+            String originalName = sanitizeFileName(file.getOriginalFilename());
+            String extension = extensionOf(originalName);
+            String savedName = UUID.randomUUID() + extension;
+            Path directory = Paths.get(System.getProperty("user.dir"), "uploads", "teaching", "submissions").toAbsolutePath().normalize();
+            Files.createDirectories(directory);
+            Path target = directory.resolve(savedName).normalize();
+            if (!target.startsWith(directory)) badRequest("非法附件名称");
+            file.transferTo(target.toFile());
+
+            Map<String,Object> record = new HashMap<>();
+            record.put("fileName", originalName);
+            record.put("fileType", contentType(file, originalName));
+            record.put("fileSize", file.getSize());
+            record.put("filePath", "uploads/teaching/submissions/" + savedName);
+            record.put("uploaderId", user.getUserId());
+            mapper.insertFileResource(record);
+
+            Map<String,Object> result = new HashMap<>();
+            result.put("fileId", record.get("id"));
+            result.put("fileName", originalName);
+            result.put("fileType", record.get("fileType"));
+            result.put("fileSize", file.getSize());
+            return result;
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            badRequest("附件上传失败");
+            return Map.of();
+        }
     }
 
     @Transactional
@@ -101,7 +145,8 @@ public class TeachingSubmissionService {
         String status=string(submission,"status");
         if (!SubmissionStatus.SUBMITTED.getCode().equals(status)
             && !SubmissionStatus.RESUBMITTED.getCode().equals(status)
-            && !SubmissionStatus.LATE_SUBMITTED.getCode().equals(status)) {
+            && !SubmissionStatus.LATE_SUBMITTED.getCode().equals(status)
+            && !SubmissionStatus.REVIEWING.getCode().equals(status)) {
             badRequest("当前提交状态不允许退回");
         }
         if (comment == null || comment.isBlank()) badRequest("退回意见不能为空");
@@ -174,6 +219,27 @@ public class TeachingSubmissionService {
         return row;
     }
     private boolean isLate(Map<String,Object> task) { return LocalDateTime.now().isAfter(dateTime(task,"deadline")); }
+    private String sanitizeFileName(String value) {
+        String name = value == null || value.isBlank() ? "实验报告附件" : Paths.get(value).getFileName().toString();
+        return name.replaceAll("[\\\\/:*?\"<>|]", "_");
+    }
+    private String extensionOf(String fileName) {
+        int index = fileName.lastIndexOf('.');
+        if (index < 0 || index == fileName.length() - 1) return "";
+        return fileName.substring(index).toLowerCase();
+    }
+    private String contentType(MultipartFile file,String originalName) {
+        if (file.getContentType() != null && !file.getContentType().isBlank()) return file.getContentType();
+        String extension = extensionOf(originalName);
+        if (".pdf".equals(extension)) return "application/pdf";
+        if (".doc".equals(extension)) return "application/msword";
+        if (".docx".equals(extension)) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        if (".xls".equals(extension)) return "application/vnd.ms-excel";
+        if (".xlsx".equals(extension)) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        if (".png".equals(extension)) return "image/png";
+        if (".jpg".equals(extension) || ".jpeg".equals(extension)) return "image/jpeg";
+        return "application/octet-stream";
+    }
     private void validateStatus(String status) {
         if(status==null||status.isBlank()) return;
         for(SubmissionStatus value:SubmissionStatus.values()) if(value.getCode().equals(status)) return;

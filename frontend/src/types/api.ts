@@ -187,6 +187,7 @@ export interface MenuItem {
   title: string
   icon: string
   permission?: string
+  userTypes?: UserType[]
 }
 
 export interface BusinessRecord {

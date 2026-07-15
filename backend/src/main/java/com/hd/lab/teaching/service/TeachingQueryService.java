@@ -1,13 +1,17 @@
 package com.hd.lab.teaching.service;
 
 import com.hd.lab.business.dto.PageResult;
+import com.hd.lab.common.BusinessException;
+import com.hd.lab.common.ErrorCode;
 import com.hd.lab.security.LoginUser;
 import com.hd.lab.teaching.dto.TeachingCourseDTO;
 import com.hd.lab.teaching.dto.TeachingSubmissionQueryDTO;
 import com.hd.lab.teaching.dto.TeachingTaskQueryDTO;
 import com.hd.lab.teaching.mapper.TeachingQueryScopeMapper;
 import com.hd.lab.teaching.vo.TeachingCourseVO;
+import com.hd.lab.teaching.vo.TeachingClassVO;
 import com.hd.lab.teaching.vo.TeachingSubmissionVO;
+import com.hd.lab.teaching.vo.TeachingOptionVO;
 import com.hd.lab.teaching.vo.TeachingTaskVO;
 import org.springframework.stereotype.Service;
 
@@ -51,6 +55,53 @@ public class TeachingQueryService {
         return page(records, query.page(), query.size());
     }
 
+    public List<TeachingClassVO> courseClasses(Long courseId, LoginUser user) {
+        Set<Long> visibleIds = courseScope(user);
+        if (visibleIds != null && !visibleIds.contains(courseId)) return List.of();
+        return scopeMapper.selectActiveClassesByCourse(courseId).stream().map(this::teachingClass).toList();
+    }
+
+    public List<TeachingClassVO> classes(LoginUser user) {
+        if (!(isAdmin(user) || isLabManager(user) || isTeacher(user))) return List.of();
+        return scopeMapper.selectEnabledClasses().stream().map(this::teachingClass).toList();
+    }
+
+    public List<TeachingOptionVO> teachers(LoginUser user) {
+        if (!(isAdmin(user) || isLabManager(user))) return List.of();
+        return scopeMapper.selectTeacherOptions().stream().map(this::option).toList();
+    }
+
+    public List<TeachingOptionVO> rooms(LoginUser user) {
+        if (!(isAdmin(user) || isLabManager(user) || isTeacher(user))) return List.of();
+        return scopeMapper.selectRoomOptions().stream().map(this::option).toList();
+    }
+
+    public List<TeachingOptionVO> equipment(LoginUser user) {
+        if (!(isAdmin(user) || isLabManager(user) || isTeacher(user))) return List.of();
+        return scopeMapper.selectEquipmentOptions().stream().map(this::option).toList();
+    }
+
+    public List<TeachingClassVO> updateCourseClasses(Long courseId, List<Long> classIds, LoginUser user) {
+        Set<Long> visibleIds = courseScope(user);
+        if (visibleIds != null && !visibleIds.contains(courseId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权维护该课程班级");
+        }
+        List<Long> distinctClassIds = classIds == null ? List.of() : classIds.stream()
+            .filter(value -> value != null && value > 0)
+            .distinct()
+            .toList();
+        Set<Long> enabledIds = scopeMapper.selectEnabledClasses().stream()
+            .map(this::id)
+            .filter(value -> value != null)
+            .collect(Collectors.toUnmodifiableSet());
+        if (!enabledIds.containsAll(distinctClassIds)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "包含不存在或已停用的班级");
+        }
+        scopeMapper.deactivateCourseClasses(courseId, user.getUserId());
+        distinctClassIds.forEach(classId -> scopeMapper.upsertCourseClass(courseId, classId, user.getUserId()));
+        return courseClasses(courseId, user);
+    }
+
     public PageResult<TeachingSubmissionVO> submissions(TeachingSubmissionQueryDTO query, LoginUser user) {
         Set<Long> visibleIds = submissionScope(user);
         List<TeachingSubmissionVO> records = gateway.submissions().stream()
@@ -86,6 +137,15 @@ public class TeachingQueryService {
     private TeachingCourseVO course(Map<String, Object> row) {
         return new TeachingCourseVO(id(row), text(row, "courseCode"), text(row, "name"),
             text(row, "teacherName"), text(row, "semester"), text(row, "status"));
+    }
+
+    private TeachingClassVO teachingClass(Map<String, Object> row) {
+        return new TeachingClassVO(id(row), text(row, "classCode"), text(row, "className"),
+            text(row, "grade"), text(row, "major"), text(row, "status"));
+    }
+
+    private TeachingOptionVO option(Map<String, Object> row) {
+        return new TeachingOptionVO(id(row), text(row, "label"));
     }
 
     private TeachingTaskVO task(Map<String, Object> row) {

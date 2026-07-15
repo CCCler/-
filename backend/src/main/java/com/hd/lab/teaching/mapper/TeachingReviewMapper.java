@@ -67,6 +67,16 @@ public interface TeachingReviewMapper {
     int insertReview(@Param("submissionId") Long submissionId,@Param("submissionVersion") int submissionVersion,
                      @Param("reviewerId") Long reviewerId,@Param("totalScore") BigDecimal totalScore);
 
+    @Insert("""
+        INSERT INTO experiment_submission_review(submission_id,submission_version,reviewer_id,total_score,score,comment,
+          review_status,review_time,created_at,updated_at,created_by,updated_by,deleted)
+        VALUES (#{submissionId},#{submissionVersion},#{reviewerId},#{totalScore},#{score},#{comment},'reviewed',NOW(),
+          NOW(),NOW(),#{reviewerId},#{reviewerId},0)
+        """)
+    int insertReviewedReview(@Param("submissionId") Long submissionId,@Param("submissionVersion") int submissionVersion,
+                             @Param("reviewerId") Long reviewerId,@Param("totalScore") BigDecimal totalScore,
+                             @Param("score") BigDecimal score,@Param("comment") String comment);
+
     @Update("""
         UPDATE experiment_submission_review SET score=#{score},comment=#{comment},review_status='reviewed',
           review_time=NOW(),updated_at=NOW(),updated_by=#{reviewerId}
@@ -76,12 +86,28 @@ public interface TeachingReviewMapper {
                        @Param("score") BigDecimal score,@Param("comment") String comment);
 
     @Update("""
+        UPDATE experiment_submission_review SET score=#{score},comment=#{comment},review_time=NOW(),
+          updated_at=NOW(),updated_by=#{reviewerId}
+        WHERE id=#{reviewId} AND reviewer_id=#{reviewerId} AND review_status='reviewed' AND deleted=0
+        """)
+    int updateReviewedReview(@Param("reviewId") Long reviewId,@Param("reviewerId") Long reviewerId,
+                             @Param("score") BigDecimal score,@Param("comment") String comment);
+
+    @Update("""
         UPDATE experiment_submission SET score=#{score},review_comment=#{comment},status='reviewed',
           updated_at=NOW(),updated_by=#{reviewerId}
         WHERE id=#{submissionId} AND status='reviewing' AND deleted=0
         """)
     int markReviewed(@Param("submissionId") Long submissionId,@Param("score") BigDecimal score,
                      @Param("comment") String comment,@Param("reviewerId") Long reviewerId);
+
+    @Update("""
+        UPDATE experiment_submission SET score=#{score},review_comment=#{comment},
+          updated_at=NOW(),updated_by=#{reviewerId}
+        WHERE id=#{submissionId} AND status='reviewed' AND deleted=0
+        """)
+    int updateReviewedSubmission(@Param("submissionId") Long submissionId,@Param("score") BigDecimal score,
+                                 @Param("comment") String comment,@Param("reviewerId") Long reviewerId);
 
     @Insert("""
         INSERT INTO submission_review_item(review_id,item_name,max_score,score,comment,sort_order,

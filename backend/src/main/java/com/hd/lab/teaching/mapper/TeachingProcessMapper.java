@@ -55,6 +55,25 @@ public interface TeachingProcessMapper {
     @Select("SELECT COUNT(*) FROM experiment_process WHERE task_id=#{taskId} AND student_id=#{studentId} AND status='running' AND deleted=0")
     int runningCount(@Param("taskId") Long taskId,@Param("studentId") Long studentId);
 
+    @Select("""
+        SELECT id FROM experiment_process
+        WHERE task_id=#{taskId} AND student_id=#{studentId} AND status='running' AND deleted=0
+        ORDER BY id DESC LIMIT 1
+        """)
+    Long runningProcessId(@Param("taskId") Long taskId,@Param("studentId") Long studentId);
+
+    @Select("""
+        SELECT DISTINCT sc.student_id studentId,tc.id classId,u.real_name studentName
+        FROM experiment_task t
+        JOIN course_class cc ON cc.course_id=t.course_id AND cc.status='active' AND cc.deleted=0
+        JOIN teaching_class tc ON tc.id=cc.class_id AND tc.status='enabled' AND tc.deleted=0
+        JOIN student_class sc ON sc.class_id=tc.id AND sc.status='active' AND sc.deleted=0
+        JOIN sys_user u ON u.id=sc.student_id AND u.deleted=0 AND u.status='enabled'
+        WHERE t.id=#{taskId} AND t.deleted=0
+        ORDER BY tc.id,u.real_name,sc.student_id
+        """)
+    List<Map<String,Object>> taskStudents(@Param("taskId") Long taskId);
+
     @Insert("""
         INSERT INTO experiment_process(process_no,task_id,class_id,student_id,room_id,reservation_id,start_time,end_time,
           actual_start_time,status,remark,version,created_at,updated_at,created_by,updated_by,deleted)
@@ -104,9 +123,9 @@ public interface TeachingProcessMapper {
     @Insert("""
         INSERT INTO experiment_attendance(process_id,student_id,check_in_at,status,source,
           created_at,updated_at,created_by,updated_by,deleted)
-        VALUES (#{processId},#{studentId},NOW(),'present','manual',NOW(),NOW(),#{studentId},#{studentId},0)
+        VALUES (#{processId},#{studentId},NOW(),'present',#{source},NOW(),NOW(),#{studentId},#{studentId},0)
         """)
-    int insertAttendance(@Param("processId") Long processId,@Param("studentId") Long studentId);
+    int insertAttendance(@Param("processId") Long processId,@Param("studentId") Long studentId,@Param("source") String source);
 
     @Select("SELECT id,asset_no assetNo,name equipmentName,status,room_id roomId FROM lab_equipment WHERE id=#{equipmentId} AND deleted=0")
     Map<String,Object> equipment(@Param("equipmentId") Long equipmentId);
@@ -165,6 +184,75 @@ public interface TeachingProcessMapper {
         JOIN sys_user u ON u.id=l.operator_id AND u.deleted=0 WHERE l.process_id=#{processId} AND l.deleted=0 ORDER BY l.id
         """)
     List<Map<String,Object>> logs(@Param("processId") Long processId);
+
+    @Select("""
+        SELECT COUNT(*) FROM message_notice
+        WHERE receiver_id=#{studentId} AND notice_type='teaching_attendance'
+          AND related_biz_type='experiment_process' AND related_biz_id=#{processId}
+          AND status='active' AND (end_time IS NULL OR end_time>=NOW())
+        """)
+    int activeAttendanceNoticeCount(@Param("processId") Long processId,@Param("studentId") Long studentId);
+
+    @Insert("""
+        INSERT INTO message_notice(receiver_id,title,content,notice_type,related_biz_type,related_biz_id,action_url,
+          start_time,end_time,status,read_flag,created_at)
+        VALUES (#{studentId},#{title},#{content},'teaching_attendance','experiment_process',#{processId},#{actionUrl},
+          #{startTime},#{endTime},'active',0,NOW())
+        """)
+    int insertAttendanceNotice(@Param("studentId") Long studentId,@Param("processId") Long processId,
+                               @Param("title") String title,@Param("content") String content,
+                               @Param("actionUrl") String actionUrl,@Param("startTime") LocalDateTime startTime,
+                               @Param("endTime") LocalDateTime endTime);
+
+    @Select("""
+        SELECT n.id,n.related_biz_id processId,t.title taskTitle,n.content,n.action_url actionUrl,
+          n.start_time startTime,n.end_time endTime,n.read_flag readFlag,n.created_at createdAt
+        FROM message_notice n JOIN experiment_process p ON p.id=n.related_biz_id AND p.deleted=0
+        JOIN experiment_task t ON t.id=p.task_id AND t.deleted=0
+        WHERE n.receiver_id=#{studentId} AND n.notice_type='teaching_attendance'
+          AND n.related_biz_type='experiment_process' AND n.status='active'
+          AND p.status='running' AND NOT EXISTS (
+            SELECT 1 FROM experiment_attendance a
+            WHERE a.process_id=p.id AND a.student_id=#{studentId} AND a.deleted=0
+          )
+        ORDER BY n.created_at DESC
+        """)
+    List<Map<String,Object>> attendanceNotices(@Param("studentId") Long studentId);
+
+    @Update("UPDATE message_notice SET read_flag=1 WHERE id=#{noticeId} AND receiver_id=#{studentId}")
+    int markNoticeRead(@Param("noticeId") Long noticeId,@Param("studentId") Long studentId);
+
+    @Select("""
+        SELECT t.id taskId,p.id processId,sc.student_id studentId,u.real_name studentName,
+          tc.id classId,tc.class_name className,
+          CASE
+            WHEN a.check_in_at IS NOT NULL THEN 'signed'
+            WHEN n.id IS NOT NULL AND (n.start_time IS NULL OR n.start_time<=NOW()) AND (n.end_time IS NULL OR n.end_time>=NOW()) THEN 'requested'
+            WHEN p.id IS NOT NULL THEN 'pending'
+            ELSE 'not_started'
+          END status,
+          a.check_in_at checkInAt,a.source,n.start_time noticeStartTime,n.end_time noticeEndTime,n.read_flag noticeRead
+        FROM experiment_task t
+        JOIN course_class cc ON cc.course_id=t.course_id AND cc.status='active' AND cc.deleted=0
+        JOIN teaching_class tc ON tc.id=cc.class_id AND tc.status='enabled' AND tc.deleted=0
+        JOIN student_class sc ON sc.class_id=tc.id AND sc.status='active' AND sc.deleted=0
+        JOIN sys_user u ON u.id=sc.student_id AND u.deleted=0 AND u.status='enabled'
+        LEFT JOIN experiment_process p ON p.id=(
+          SELECT p2.id FROM experiment_process p2
+          WHERE p2.task_id=t.id AND p2.student_id=sc.student_id AND p2.deleted=0
+          ORDER BY CASE WHEN p2.status='running' THEN 0 ELSE 1 END,p2.id DESC LIMIT 1
+        )
+        LEFT JOIN experiment_attendance a ON a.process_id=p.id AND a.student_id=sc.student_id AND a.deleted=0
+        LEFT JOIN message_notice n ON n.id=(
+          SELECT n2.id FROM message_notice n2
+          WHERE n2.receiver_id=sc.student_id AND n2.notice_type='teaching_attendance'
+            AND n2.related_biz_type='experiment_process' AND n2.related_biz_id=p.id AND n2.status='active'
+          ORDER BY n2.id DESC LIMIT 1
+        )
+        WHERE t.id=#{taskId} AND t.deleted=0
+        ORDER BY tc.id,u.real_name,sc.student_id
+        """)
+    List<Map<String,Object>> attendanceStatus(@Param("taskId") Long taskId);
 
     @Update("UPDATE experiment_reservation SET status='in_use',updated_at=NOW(),updated_by=#{userId},version=version+1 WHERE id=#{reservationId} AND status='approved' AND deleted=0")
     int markReservationInUse(@Param("reservationId") Long reservationId,@Param("userId") Long userId);

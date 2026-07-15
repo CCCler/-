@@ -28,6 +28,20 @@ export interface TeachingCourse {
   status: string
 }
 
+export interface TeachingClass {
+  id: number
+  classCode: string
+  className: string
+  grade?: string
+  major?: string
+  status: string
+}
+
+export interface TeachingOption {
+  id: number
+  label: string
+}
+
 export interface TaskEquipmentRequirement {
   equipmentId: number
   requiredQuantity: number
@@ -113,6 +127,13 @@ export interface SubmissionFile {
   fileType: string
   fileSize: number
   versionNo: number
+}
+
+export interface UploadedSubmissionFile {
+  fileId: number
+  fileName: string
+  fileType: string
+  fileSize: number
 }
 
 export interface SubmissionHistory {
@@ -249,6 +270,47 @@ export interface ProcessStartPayload {
   taskId: number
   reservationId?: number
   remark?: string
+}
+
+export interface ProcessAttendancePayload {
+  latitude?: number
+  longitude?: number
+  accuracy?: number
+  address?: string
+}
+
+export interface AttendanceRequestPayload {
+  taskIds: number[]
+  startTime: string
+  endTime: string
+  remark?: string
+}
+
+export interface AttendanceNotice {
+  id: number
+  processId: number
+  taskTitle: string
+  content: string
+  actionUrl: string
+  startTime: string
+  endTime: string
+  read: boolean
+  createdAt: string
+}
+
+export interface AttendanceStatus {
+  taskId: number
+  processId?: number
+  studentId: number
+  studentName: string
+  classId?: number
+  className?: string
+  status: 'signed' | 'requested' | 'pending' | 'not_started' | string
+  checkInAt?: string
+  source?: string
+  noticeStartTime?: string
+  noticeEndTime?: string
+  noticeRead?: boolean
 }
 
 export interface ProcessEquipmentPayload {

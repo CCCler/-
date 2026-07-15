@@ -5,19 +5,26 @@ import com.hd.lab.audit.enums.AuditOperationType;
 import com.hd.lab.business.dto.PageResult;
 import com.hd.lab.common.ApiResponse;
 import com.hd.lab.security.LoginUser;
+import com.hd.lab.teaching.dto.AttendanceRequestDTO;
+import com.hd.lab.teaching.dto.ProcessAttendanceDTO;
 import com.hd.lab.teaching.dto.ProcessEquipmentDTO;
 import com.hd.lab.teaching.dto.ProcessQueryDTO;
 import com.hd.lab.teaching.dto.ProcessStartDTO;
 import com.hd.lab.teaching.dto.EquipmentQrScanDTO;
 import com.hd.lab.teaching.service.TeachingProcessService;
+import com.hd.lab.teaching.vo.AttendanceStatusVO;
 import com.hd.lab.teaching.vo.ProcessDetailVO;
 import com.hd.lab.teaching.vo.ProcessVO;
+import com.hd.lab.teaching.vo.AttendanceNoticeVO;
 import com.hd.lab.teaching.vo.EquipmentScanContextVO;
 import com.hd.lab.teaching.vo.PanoramaEquipmentContextVO;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/teaching/process")
@@ -43,7 +50,38 @@ public class TeachingProcessController {
     @PostMapping("/{id}/attendance")
     @PreAuthorize("hasAuthority('teaching:process:start')")
     @OperationAudit(module="teaching",action="process_attendance",operationName="实验过程签到",type=AuditOperationType.CREATE,bizType="experiment_attendance",bizIdExpression="#id")
-    public ApiResponse<ProcessDetailVO> attendance(@PathVariable(name="id") Long id,@AuthenticationPrincipal LoginUser user){return ApiResponse.success(service.attendance(id,user));}
+    public ApiResponse<ProcessDetailVO> attendance(@PathVariable(name="id") Long id,
+        @RequestBody(required=false) ProcessAttendanceDTO dto,@AuthenticationPrincipal LoginUser user){
+        return ApiResponse.success(service.attendance(id,dto,user));
+    }
+
+    @PostMapping("/{id}/attendance-request")
+    @PreAuthorize("hasAnyAuthority('teaching:process:manage','ROLE_TEACHER','ROLE_ADMIN')")
+    @OperationAudit(module="teaching",action="request_process_attendance",operationName="发送实验签到通知",type=AuditOperationType.CREATE,bizType="experiment_process",bizIdExpression="#id")
+    public ApiResponse<ProcessDetailVO> requestAttendance(@PathVariable(name="id") Long id,@AuthenticationPrincipal LoginUser user){
+        return ApiResponse.success(service.requestAttendance(id,user));
+    }
+
+    @PostMapping("/attendance-requests")
+    @PreAuthorize("hasAnyAuthority('teaching:process:manage','ROLE_TEACHER','ROLE_ADMIN')")
+    @OperationAudit(module="teaching",action="request_process_attendance_batch",operationName="批量发送实验签到通知",type=AuditOperationType.CREATE,bizType="message_notice",recordRequest=false)
+    public ApiResponse<Map<String,Object>> requestAttendanceBatch(@Valid @RequestBody AttendanceRequestDTO dto,
+        @AuthenticationPrincipal LoginUser user){
+        return ApiResponse.success(service.requestAttendanceBatch(dto,user));
+    }
+
+    @GetMapping("/attendance-notices")
+    @PreAuthorize("hasAuthority('teaching:process:start')")
+    public ApiResponse<List<AttendanceNoticeVO>> attendanceNotices(@AuthenticationPrincipal LoginUser user){
+        return ApiResponse.success(service.attendanceNotices(user));
+    }
+
+    @GetMapping("/tasks/{taskId}/attendance")
+    @PreAuthorize("hasAnyAuthority('teaching:process:manage','ROLE_TEACHER','ROLE_ADMIN')")
+    public ApiResponse<List<AttendanceStatusVO>> attendanceStatus(@PathVariable(name="taskId") Long taskId,
+        @AuthenticationPrincipal LoginUser user){
+        return ApiResponse.success(service.attendanceStatus(taskId,user));
+    }
 
     @PostMapping("/{id}/finish")
     @PreAuthorize("hasAnyAuthority('teaching:process:start','teaching:process:manage')")

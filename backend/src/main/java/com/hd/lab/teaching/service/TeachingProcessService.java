@@ -6,6 +6,8 @@ import com.hd.lab.business.service.EquipmentQrResolverGateway;
 import com.hd.lab.common.BusinessException;
 import com.hd.lab.common.ErrorCode;
 import com.hd.lab.security.LoginUser;
+import com.hd.lab.teaching.dto.AttendanceRequestDTO;
+import com.hd.lab.teaching.dto.ProcessAttendanceDTO;
 import com.hd.lab.teaching.dto.ProcessEquipmentDTO;
 import com.hd.lab.teaching.dto.ProcessQueryDTO;
 import com.hd.lab.teaching.dto.ProcessStartDTO;
@@ -17,6 +19,8 @@ import com.hd.lab.teaching.vo.ProcessEquipmentVO;
 import com.hd.lab.teaching.vo.ProcessLogVO;
 import com.hd.lab.teaching.vo.ProcessVO;
 import com.hd.lab.teaching.vo.EquipmentScanContextVO;
+import com.hd.lab.teaching.vo.AttendanceStatusVO;
+import com.hd.lab.teaching.vo.AttendanceNoticeVO;
 import com.hd.lab.teaching.vo.PanoramaEquipmentContextVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,15 +81,82 @@ public class TeachingProcessService {
     }
 
     @Transactional
-    public ProcessDetailVO attendance(Long id,LoginUser user) {
+    public ProcessDetailVO attendance(Long id,ProcessAttendanceDTO dto,LoginUser user) {
         requireStudent(user);
         Map<String,Object> row=requireDetail(id);
         if(!Objects.equals(number(row,"studentId"),user.getUserId())) forbidden("只能为自己的实验签到");
         requireRunning(row);
+        if(mapper.activeAttendanceNoticeCount(id,user.getUserId())<=0) forbidden("老师尚未发起有效签到，或签到时间已结束");
         if(mapper.attendance(id,user.getUserId())!=null) badRequest("该实验已经签到");
-        mapper.insertAttendance(id,user.getUserId());
-        mapper.insertLog(id,user.getUserId(),"attendance","学生签到");
+        boolean hasLocation=dto!=null&&dto.latitude()!=null&&dto.longitude()!=null;
+        mapper.insertAttendance(id,user.getUserId(),hasLocation?"geo":"manual");
+        mapper.insertLog(id,user.getUserId(),"attendance",hasLocation?locationContent(dto):"学生签到");
+        attendanceNotices(user).stream()
+            .filter(notice -> Objects.equals(notice.processId(), id))
+            .findFirst()
+            .ifPresent(notice -> mapper.markNoticeRead(notice.id(), user.getUserId()));
         return buildDetail(requireDetail(id));
+    }
+
+    @Transactional
+    public ProcessDetailVO requestAttendance(Long id,LoginUser user) {
+        Map<String,Object> row=requireDetail(id);
+        requireOperateScope(row,user);
+        requireRunning(row);
+        if(mapper.attendance(id,number(row,"studentId"))!=null) badRequest("学生已经完成签到");
+        LocalDateTime now=LocalDateTime.now();
+        sendAttendanceNotice(row,now,now.plusMinutes(30),null,user);
+        return buildDetail(requireDetail(id));
+    }
+
+    @Transactional
+    public Map<String,Object> requestAttendanceBatch(AttendanceRequestDTO dto,LoginUser user) {
+        if(!dto.endTime().isAfter(dto.startTime())) badRequest("签到结束时间必须晚于开始时间");
+        int sent=0,skipped=0;
+        for(Long taskId:dto.taskIds()) {
+            Map<String,Object> task=requireTask(taskId);
+            requireTeacherTaskScope(task,user);
+            String taskStatus=string(task,"taskStatus");
+            if(!"published".equals(taskStatus)&&!"in_progress".equals(taskStatus)) { skipped++; continue; }
+            List<Map<String,Object>> students=mapper.taskStudents(taskId);
+            if(students.isEmpty()) { skipped++; continue; }
+            for(Map<String,Object> student:students) {
+                Long studentId=number(student,"studentId");
+                Long processId=mapper.runningProcessId(taskId,studentId);
+                if(processId==null) {
+                    processId=createAttendanceProcess(task,student,dto.startTime(),dto.endTime(),trim(dto.remark()),user);
+                }
+                Map<String,Object> row=requireDetail(processId);
+                if(mapper.attendance(processId,studentId)!=null) { skipped++; continue; }
+                if(mapper.activeAttendanceNoticeCount(processId,studentId)>0) { skipped++; continue; }
+                sendAttendanceNotice(row,dto.startTime(),dto.endTime(),trim(dto.remark()),user);
+                sent++;
+            }
+        }
+        return Map.of("sent",sent,"skipped",skipped);
+    }
+
+    public List<AttendanceNoticeVO> attendanceNotices(LoginUser user) {
+        requireStudent(user);
+        LocalDateTime now=LocalDateTime.now();
+        return mapper.attendanceNotices(user.getUserId()).stream()
+            .map(row -> new AttendanceNoticeVO(number(row,"id"),number(row,"processId"),string(row,"taskTitle"),
+                string(row,"content"),string(row,"actionUrl"),dateTime(row,"startTime"),dateTime(row,"endTime"),
+                bool(row,"readFlag"),dateTime(row,"createdAt")))
+            .filter(notice -> notice.startTime()==null || !notice.startTime().isAfter(now))
+            .filter(notice -> notice.endTime()==null || !notice.endTime().isBefore(now))
+            .toList();
+    }
+
+    public List<AttendanceStatusVO> attendanceStatus(Long taskId,LoginUser user) {
+        Map<String,Object> task=requireTask(taskId);
+        requireTeacherTaskScope(task,user);
+        return mapper.attendanceStatus(taskId).stream()
+            .map(row -> new AttendanceStatusVO(number(row,"taskId"),number(row,"processId"),number(row,"studentId"),
+                string(row,"studentName"),number(row,"classId"),string(row,"className"),string(row,"status"),
+                dateTime(row,"checkInAt"),string(row,"source"),dateTime(row,"noticeStartTime"),
+                dateTime(row,"noticeEndTime"),bool(row,"noticeRead")))
+            .toList();
     }
 
     @Transactional
@@ -337,6 +408,35 @@ public class TeachingProcessService {
         forbidden("只能代操作自己任务下的学生实验过程");
     }
     private void requireRunning(Map<String,Object> row){if(!ProcessStatus.RUNNING.getCode().equals(string(row,"status")))badRequest("只有进行中的实验允许该操作");}
+    private void sendAttendanceNotice(Map<String,Object> row,LocalDateTime startTime,LocalDateTime endTime,String remark,LoginUser user){
+        Long processId=number(row,"id"),studentId=number(row,"studentId");
+        String taskTitle=string(row,"taskTitle");
+        String content="请在 "+startTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))+" 至 "
+            +endTime.format(DateTimeFormatter.ofPattern("HH:mm"))+" 完成《"+taskTitle+"》定位签到";
+        if(remark!=null&&!remark.isBlank()) content=content+"；说明："+remark;
+        mapper.insertAttendanceNotice(studentId,processId,"实验定位签到通知",content,"/teaching/process/"+processId,startTime,endTime);
+        mapper.insertLog(processId,user.getUserId(),"attendance_request",content);
+    }
+    private Long createAttendanceProcess(Map<String,Object> task,Map<String,Object> student,LocalDateTime startTime,LocalDateTime endTime,String remark,LoginUser user){
+        String no="PR-"+LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))+"-"+UUID.randomUUID().toString().substring(0,8).toUpperCase();
+        mapper.insertProcess(no,number(task,"taskId"),number(student,"classId"),number(student,"studentId"),number(task,"taskRoomId"),null,
+            startTime,endTime,remark==null?"教师发起签到自动创建":remark);
+        Long processId=mapper.idByNo(no);
+        mapper.insertLog(processId,user.getUserId(),"start","教师发起签到自动创建实验过程");
+        return processId;
+    }
+    private void requireTeacherTaskScope(Map<String,Object> task,LoginUser user){
+        if(isAdmin(user)) return;
+        if(isTeacher(user)&&Objects.equals(number(task,"teacherId"),user.getUserId())) return;
+        forbidden("只能为自己负责的实验任务发起签到");
+    }
+    private String locationContent(ProcessAttendanceDTO dto){
+        StringBuilder builder=new StringBuilder("学生定位签到");
+        builder.append("，经纬度=").append(dto.latitude()).append(",").append(dto.longitude());
+        if(dto.accuracy()!=null) builder.append("，精度约").append(dto.accuracy()).append("米");
+        if(dto.address()!=null&&!dto.address().isBlank()) builder.append("，位置=").append(dto.address().trim());
+        return builder.toString();
+    }
     private void requireStudent(LoginUser user){if(!isStudent(user))forbidden("仅学生可以开始个人实验或签到");}
     private void validateStatus(String status){if(status==null||status.isBlank())return;for(ProcessStatus value:ProcessStatus.values())if(value.getCode().equals(status))return;badRequest("未知过程状态: "+status);}
     private Map<String,Object> requireTask(Long id){Map<String,Object> row=mapper.task(id);if(row==null)badRequest("实验任务不存在");return row;}
@@ -356,5 +456,6 @@ public class TeachingProcessService {
     private String string(Map<String,Object> row,String key){Object value=row.get(key);return value==null?null:value.toString();}
     private Long number(Map<String,Object> row,String key){Object value=row.get(key);return value instanceof Number n?n.longValue():null;}
     private int integer(Map<String,Object> row,String key){Object value=row.get(key);return value instanceof Number n?n.intValue():0;}
+    private boolean bool(Map<String,Object> row,String key){Object value=row.get(key);return value instanceof Boolean b?b:value instanceof Number n&&n.intValue()!=0;}
     private LocalDateTime dateTime(Map<String,Object> row,String key){Object value=row.get(key);if(value instanceof LocalDateTime d)return d;if(value instanceof java.sql.Timestamp t)return t.toLocalDateTime();return null;}
 }

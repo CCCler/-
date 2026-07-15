@@ -22,6 +22,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/teaching")
@@ -29,50 +32,63 @@ public class TeachingSubmissionController {
 
     private final TeachingSubmissionService service;
 
-    public TeachingSubmissionController(TeachingSubmissionService service) { this.service=service; }
+    public TeachingSubmissionController(TeachingSubmissionService service) {
+        this.service = service;
+    }
+
+    @PostMapping("/submission-files")
+    @PreAuthorize("hasAnyAuthority('teaching:submission:submit','ROLE_STUDENT')")
+    @OperationAudit(module = "teaching", action = "upload_submission_file", operationName = "上传实验报告附件", type = AuditOperationType.CREATE, bizType = "file_resource", recordResponse = true)
+    public ApiResponse<Map<String,Object>> uploadSubmissionFile(@RequestParam("file") MultipartFile file,
+        @AuthenticationPrincipal LoginUser user) {
+        return ApiResponse.success(service.uploadSubmissionFile(file, user));
+    }
 
     @PostMapping("/tasks/{taskId}/submissions")
-    @PreAuthorize("hasAuthority('teaching:submission:submit')")
-    @OperationAudit(module="teaching",action="submit_report",operationName="提交实验报告",type=AuditOperationType.CREATE,bizType="experiment_submission",recordResponse=true)
-    public ApiResponse<SubmissionDetailVO> create(@PathVariable(name="taskId") Long taskId,
-        @Valid @RequestBody SubmissionCreateDTO dto,@AuthenticationPrincipal LoginUser user) {
-        return ApiResponse.success(service.create(taskId,dto,user));
+    @PreAuthorize("hasAnyAuthority('teaching:submission:submit','ROLE_STUDENT')")
+    @OperationAudit(module = "teaching", action = "submit_report", operationName = "提交实验报告", type = AuditOperationType.CREATE, bizType = "experiment_submission", recordResponse = true)
+    public ApiResponse<SubmissionDetailVO> create(@PathVariable(name = "taskId") Long taskId,
+        @Valid @RequestBody SubmissionCreateDTO dto, @AuthenticationPrincipal LoginUser user) {
+        return ApiResponse.success(service.create(taskId, dto, user));
     }
 
     @GetMapping("/tasks/{taskId}/my-submission")
-    @PreAuthorize("hasAnyAuthority('teaching:submission:submit','teaching:submission:view')")
-    public ApiResponse<SubmissionDetailVO> mine(@PathVariable(name="taskId") Long taskId,@AuthenticationPrincipal LoginUser user) {
-        return ApiResponse.success(service.mySubmission(taskId,user));
+    @PreAuthorize("hasAnyAuthority('teaching:submission:submit','teaching:submission:view','ROLE_STUDENT')")
+    public ApiResponse<SubmissionDetailVO> mine(@PathVariable(name = "taskId") Long taskId, @AuthenticationPrincipal LoginUser user) {
+        return ApiResponse.success(service.mySubmission(taskId, user));
     }
 
     @GetMapping("/tasks/{taskId}/submissions")
     @PreAuthorize("hasAuthority('teaching:submission:view')")
-    public ApiResponse<PageResult<SubmissionVO>> page(@PathVariable(name="taskId") Long taskId,
-        @RequestParam(name="page",defaultValue="1") int page,@RequestParam(name="size",defaultValue="20") int size,
-        @RequestParam(name="keyword",required=false) String keyword,@RequestParam(name="status",required=false) String status,
-        @RequestParam(name="studentId",required=false) Long studentId,@AuthenticationPrincipal LoginUser user) {
-        return ApiResponse.success(service.pageByTask(taskId,new SubmissionQueryDTO(page,size,keyword,status,studentId),user));
+    public ApiResponse<PageResult<SubmissionVO>> page(@PathVariable(name = "taskId") Long taskId,
+        @RequestParam(name = "page", defaultValue = "1") int page,
+        @RequestParam(name = "size", defaultValue = "20") int size,
+        @RequestParam(name = "keyword", required = false) String keyword,
+        @RequestParam(name = "status", required = false) String status,
+        @RequestParam(name = "studentId", required = false) Long studentId,
+        @AuthenticationPrincipal LoginUser user) {
+        return ApiResponse.success(service.pageByTask(taskId, new SubmissionQueryDTO(page, size, keyword, status, studentId), user));
     }
 
     @GetMapping("/submissions/{id}")
     @PreAuthorize("hasAuthority('teaching:submission:view')")
-    public ApiResponse<SubmissionDetailVO> detail(@PathVariable(name="id") Long id,@AuthenticationPrincipal LoginUser user) {
-        return ApiResponse.success(service.detail(id,user));
+    public ApiResponse<SubmissionDetailVO> detail(@PathVariable(name = "id") Long id, @AuthenticationPrincipal LoginUser user) {
+        return ApiResponse.success(service.detail(id, user));
     }
 
     @PostMapping("/submissions/{id}/resubmit")
-    @PreAuthorize("hasAuthority('teaching:submission:submit')")
-    @OperationAudit(module="teaching",action="resubmit_report",operationName="重新提交实验报告",type=AuditOperationType.UPDATE,bizType="experiment_submission",bizIdExpression="#id")
-    public ApiResponse<SubmissionDetailVO> resubmit(@PathVariable(name="id") Long id,
-        @Valid @RequestBody SubmissionResubmitDTO dto,@AuthenticationPrincipal LoginUser user) {
-        return ApiResponse.success(service.resubmit(id,dto,user));
+    @PreAuthorize("hasAnyAuthority('teaching:submission:submit','ROLE_STUDENT')")
+    @OperationAudit(module = "teaching", action = "resubmit_report", operationName = "重新提交实验报告", type = AuditOperationType.UPDATE, bizType = "experiment_submission", bizIdExpression = "#id")
+    public ApiResponse<SubmissionDetailVO> resubmit(@PathVariable(name = "id") Long id,
+        @Valid @RequestBody SubmissionResubmitDTO dto, @AuthenticationPrincipal LoginUser user) {
+        return ApiResponse.success(service.resubmit(id, dto, user));
     }
 
     @PostMapping("/submissions/{id}/return")
-    @PreAuthorize("hasAuthority('teaching:submission:return')")
-    @OperationAudit(module="teaching",action="return_report",operationName="退回实验报告",type=AuditOperationType.UPDATE,bizType="experiment_submission",bizIdExpression="#id")
-    public ApiResponse<SubmissionDetailVO> returnSubmission(@PathVariable(name="id") Long id,
-        @Valid @RequestBody SubmissionReturnDTO dto,@AuthenticationPrincipal LoginUser user) {
-        return ApiResponse.success(service.returnSubmission(id,dto.comment(),user));
+    @PreAuthorize("hasAnyAuthority('teaching:submission:return','teaching:review:manage','ROLE_TEACHER','ROLE_ADMIN')")
+    @OperationAudit(module = "teaching", action = "return_report", operationName = "退回实验报告", type = AuditOperationType.UPDATE, bizType = "experiment_submission", bizIdExpression = "#id")
+    public ApiResponse<SubmissionDetailVO> returnSubmission(@PathVariable(name = "id") Long id,
+        @Valid @RequestBody SubmissionReturnDTO dto, @AuthenticationPrincipal LoginUser user) {
+        return ApiResponse.success(service.returnSubmission(id, dto.comment(), user));
     }
 }

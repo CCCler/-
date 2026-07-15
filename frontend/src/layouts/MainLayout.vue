@@ -2,10 +2,12 @@
 import * as Icons from '@element-plus/icons-vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { teachingApi } from '../api/teaching'
 import AiAssistantPanel from '../components/AiAssistantPanel.vue'
 import { useAppStore } from '../stores/app'
 import { useAuthStore } from '../stores/auth'
 import type { MenuItem } from '../types/api'
+import type { SubmissionStatus } from '../types/teaching'
 import { collectVisibleTableFacts, subscribeAiPageFacts } from '../utils/aiPageContext'
 
 const app = useAppStore()
@@ -19,9 +21,24 @@ const aiPageFacts = ref<Record<string, unknown>>({})
 const autoAiPageFacts = ref<Record<string, unknown>>({})
 const contentRef = ref<HTMLElement | null>(null)
 const iconMap = Icons as Record<string, unknown>
+const notifications = ref<TopbarNotification[]>([])
+const notificationsLoading = ref(false)
 
 const title = computed(() => route.meta.title ?? '工作台')
 const isSidebarExpanded = computed(() => !app.sidebarCollapsed || sidebarHovering.value)
+const notificationCount = computed(() => notifications.value.length)
+const isStudent = computed(() => auth.hasRole('student') || auth.hasRole('ROLE_STUDENT') || auth.user?.userType === 'student')
+const isTeacher = computed(() => auth.hasRole('teacher') || auth.hasRole('ROLE_TEACHER') || auth.user?.userType === 'teacher')
+
+interface TopbarNotification {
+  key: string
+  title: string
+  description: string
+  count: number
+  path: string
+  icon: keyof typeof Icons
+  tone: 'primary' | 'warning' | 'success' | 'info'
+}
 
 const aiPageContext = computed(() => ({
   route: route.fullPath,
@@ -48,6 +65,108 @@ function scheduleAutoAiPageFacts() {
   pageFactsTimer = setTimeout(refreshAutoAiPageFacts, 80)
 }
 
+async function loadTopbarNotifications() {
+  if (!auth.token) {
+    notifications.value = []
+    return
+  }
+  notificationsLoading.value = true
+  try {
+    const items: TopbarNotification[] = []
+    if (isTeacher.value && auth.can('teaching:submission:view')) {
+      const submissions = (await teachingApi.getSubmissions({ page: 1, size: 100 })).records
+      const newStatuses: SubmissionStatus[] = ['submitted', 'resubmitted', 'late_submitted']
+      const newSubmitted = submissions.filter((item) => newStatuses.includes(item.status))
+      const pendingReview = submissions.filter((item) => [...newStatuses, 'reviewing'].includes(item.status))
+      if (newSubmitted.length) {
+        items.push({
+          key: 'new-submissions',
+          title: '新的实验报告提交',
+          description: `${newSubmitted.length} 份报告刚提交或重新提交，建议及时查看。`,
+          count: newSubmitted.length,
+          path: '/teaching/submissions',
+          icon: 'DocumentAdd',
+          tone: 'primary',
+        })
+      }
+      if (pendingReview.length) {
+        items.push({
+          key: 'pending-review',
+          title: '待批阅报告',
+          description: `${pendingReview.length} 份报告处于待批阅/批阅中状态。`,
+          count: pendingReview.length,
+          path: '/teaching/submissions',
+          icon: 'EditPen',
+          tone: 'warning',
+        })
+      }
+    }
+
+    if (isStudent.value) {
+      const [taskResult, gradeResult] = await Promise.allSettled([
+        teachingApi.getTasks({ page: 1, size: 100, status: 'published' }),
+        teachingApi.getGrades({ page: 1, size: 5 }),
+      ])
+      if (taskResult.status === 'fulfilled') {
+        const taskChecks = await Promise.allSettled(taskResult.value.records.map((task) => teachingApi.getMySubmission(task.id)))
+        const pendingCount = taskResult.value.records.filter((task, index) => {
+          const check = taskChecks[index]
+          if (check?.status !== 'fulfilled') return false
+          const submission = check.value
+          return !submission?.id || submission.status === 'returned' || submission.status === 'not_submitted'
+        }).length
+        if (pendingCount) {
+          items.push({
+            key: 'student-pending-tasks',
+            title: '待完成实验任务',
+            description: `${pendingCount} 个任务还未提交或需要重新提交。`,
+            count: pendingCount,
+            path: '/teaching/submissions',
+            icon: 'AlarmClock',
+            tone: 'warning',
+          })
+        }
+      }
+      if (gradeResult.status === 'fulfilled' && gradeResult.value.records.length) {
+        items.push({
+          key: 'student-grades',
+          title: '实验成绩已发布',
+          description: `最近 ${gradeResult.value.records.length} 条成绩可在教学总览查看。`,
+          count: gradeResult.value.records.length,
+          path: '/teaching/dashboard',
+          icon: 'Medal',
+          tone: 'success',
+        })
+      }
+      const attendanceNoticeResult = await Promise.allSettled([teachingApi.getAttendanceNotices()])
+      if (attendanceNoticeResult[0].status === 'fulfilled') {
+        const attendanceRequests = attendanceNoticeResult[0].value
+        if (attendanceRequests.length) {
+          const first = attendanceRequests[0]
+          items.unshift({
+            key: 'student-attendance-request',
+            title: '老师发起了定位签到',
+            description: `${first.taskTitle} 需要在签到时间内完成定位签到。`,
+            count: attendanceRequests.length,
+            path: first.actionUrl || `/teaching/process/${first.processId}`,
+            icon: 'Location',
+            tone: 'warning',
+          })
+        }
+      }
+    }
+    notifications.value = items
+  } catch {
+    notifications.value = []
+  } finally {
+    notificationsLoading.value = false
+  }
+}
+
+function openNotification(item: TopbarNotification) {
+  router.push(item.path)
+}
+
 onMounted(() => {
   unsubscribeAiPageFacts = subscribeAiPageFacts(({ route: factRoute, facts }) => {
     if (factRoute === route.fullPath) aiPageFacts.value = facts
@@ -55,6 +174,7 @@ onMounted(() => {
   pageFactsObserver = new MutationObserver(scheduleAutoAiPageFacts)
   if (contentRef.value) pageFactsObserver.observe(contentRef.value, { childList: true, subtree: true, characterData: true })
   nextTick(refreshAutoAiPageFacts)
+  loadTopbarNotifications()
 })
 onBeforeUnmount(() => {
   unsubscribeAiPageFacts?.()
@@ -65,7 +185,9 @@ watch(() => route.fullPath, () => {
   aiPageFacts.value = {}
   autoAiPageFacts.value = {}
   nextTick(refreshAutoAiPageFacts)
+  loadTopbarNotifications()
 })
+watch(() => auth.user?.id, () => loadTopbarNotifications())
 
 const menuCatalog: MenuItem[] = [
   { path: '/dashboard', title: '工作台概览', icon: 'DataBoard', permission: 'dashboard:view' },
@@ -77,6 +199,7 @@ const menuCatalog: MenuItem[] = [
   { path: '/iot', title: '环境监测', icon: 'Monitor', permission: 'iot:view' },
   { path: '/efficiency', title: '效能管理', icon: 'TrendCharts', permission: 'efficiency:view' },
   { path: '/monitor', title: '运维监控中心', icon: 'Odometer', permission: 'system:monitor:view' },
+  { path: '/teaching/workflow', title: '教师工作台', icon: 'Guide', permission: 'teaching:task:view', userTypes: ['teacher'] },
   { path: '/teaching/dashboard', title: '教学总览', icon: 'DataAnalysis', permission: 'teaching:statistics:view' },
   { path: '/teaching/tasks', title: '实验任务管理', icon: 'List', permission: 'teaching:task:view' },
   { path: '/teaching/submissions', title: '实验报告提交', icon: 'Document', permission: 'teaching:submission:view' },
@@ -96,7 +219,6 @@ const menuCatalog: MenuItem[] = [
   { path: '/audit', title: '操作审计', icon: 'DocumentChecked', permission: 'system:audit:view' },
 ]
 
-const isStudent = computed(() => auth.user?.userType === 'student')
 const studentHiddenMenuPaths = new Set(['/dashboard', '/iot', '/efficiency', '/teaching/tasks', '/sample'])
 const SIDEBAR_EXPANDED_GROUPS_KEY = 'lab-sidebar-expanded-groups'
 
@@ -108,6 +230,7 @@ const menuGroupDefinitions = [
   {
     name: '教学科研',
     paths: [
+      '/teaching/workflow',
       '/teaching/dashboard',
       '/teaching/safety-access',
       '/teaching/tasks',
@@ -123,12 +246,17 @@ const menuGroupDefinitions = [
 
 const availableMenus = computed(() => {
   const workbenchPaths = new Set(['/dashboard', '/notices'])
+  const remotePaths = new Set(auth.menus.map((menu) => menu.path))
   const menus = auth.menus.length
-    ? [...auth.menus.filter((menu) => !workbenchPaths.has(menu.path)), ...menuCatalog.filter((menu) => workbenchPaths.has(menu.path))]
+    ? [
+        ...auth.menus.filter((menu) => !workbenchPaths.has(menu.path)),
+        ...menuCatalog.filter((menu) => workbenchPaths.has(menu.path) || !remotePaths.has(menu.path)),
+      ]
     : menuCatalog
   return menus.filter((menu) => {
     if (isStudent.value && (studentHiddenMenuPaths.has(menu.path) || menu.path.startsWith('/monitor'))) return false
-    return !menu.permission || auth.can(menu.permission)
+    return (!menu.permission || auth.can(menu.permission))
+      && (!menu.userTypes?.length || Boolean(auth.user?.userType && menu.userTypes.includes(auth.user.userType)))
   })
 })
 
@@ -300,7 +428,42 @@ function closeMobileDrawer() {
         </div>
         <div class="lab-topbar__right">
           <el-input class="lab-topbar__search" placeholder="搜索设备 / 场地 / 工单" :prefix-icon="Icons.Search" />
-          <el-button circle :icon="Icons.Bell" aria-label="通知" />
+          <el-popover placement="bottom-end" :width="340" trigger="click" popper-class="lab-notification-popover">
+            <template #reference>
+              <el-badge :value="notificationCount" :max="99" :hidden="notificationCount === 0">
+                <el-button circle :icon="Icons.Bell" aria-label="通知" @click="loadTopbarNotifications" />
+              </el-badge>
+            </template>
+            <div class="lab-notification">
+              <div class="lab-notification__head">
+                <div>
+                  <p>消息提醒</p>
+                  <strong>重要通知</strong>
+                </div>
+                <el-button link type="primary" :loading="notificationsLoading" @click="loadTopbarNotifications">刷新</el-button>
+              </div>
+              <div v-if="notifications.length" class="lab-notification__list">
+                <button
+                  v-for="item in notifications"
+                  :key="item.key"
+                  class="lab-notification__item"
+                  :class="`is-${item.tone}`"
+                  type="button"
+                  @click="openNotification(item)"
+                >
+                  <span class="lab-notification__icon">
+                    <el-icon><component :is="Icons[item.icon]" /></el-icon>
+                  </span>
+                  <span class="lab-notification__copy">
+                    <strong>{{ item.title }}</strong>
+                    <small>{{ item.description }}</small>
+                  </span>
+                  <em>{{ item.count }}</em>
+                </button>
+              </div>
+              <el-empty v-else :image-size="72" description="暂无重要通知" />
+            </div>
+          </el-popover>
         </div>
       </header>
 
@@ -412,5 +575,102 @@ function closeMobileDrawer() {
   max-height: 520px;
   opacity: 1;
   transform: translateY(0);
+}
+
+.lab-notification__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.lab-notification__head p {
+  margin: 0 0 2px;
+  color: #7a8b85;
+  font-size: 12px;
+}
+
+.lab-notification__head strong {
+  color: #1f3b34;
+  font-size: 16px;
+}
+
+.lab-notification__list {
+  display: grid;
+  gap: 10px;
+}
+
+.lab-notification__item {
+  width: 100%;
+  border: 1px solid rgba(43, 118, 98, 0.12);
+  border-radius: 14px;
+  background: #fff;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.lab-notification__item:hover {
+  transform: translateY(-1px);
+  border-color: rgba(43, 118, 98, 0.28);
+  box-shadow: 0 10px 24px rgba(31, 59, 52, 0.1);
+}
+
+.lab-notification__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #2b7662;
+  background: rgba(43, 118, 98, 0.1);
+}
+
+.lab-notification__item.is-warning .lab-notification__icon {
+  color: #b7791f;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.lab-notification__item.is-success .lab-notification__icon {
+  color: #2f855a;
+  background: rgba(72, 187, 120, 0.12);
+}
+
+.lab-notification__copy {
+  min-width: 0;
+}
+
+.lab-notification__copy strong,
+.lab-notification__copy small {
+  display: block;
+}
+
+.lab-notification__copy strong {
+  color: #1f3b34;
+  font-size: 14px;
+}
+
+.lab-notification__copy small {
+  margin-top: 4px;
+  color: #71817b;
+  line-height: 1.4;
+}
+
+.lab-notification__item em {
+  min-width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #2b7662;
+  color: #fff;
+  font-style: normal;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  padding: 0 7px;
 }
 </style>

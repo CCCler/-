@@ -2,11 +2,12 @@ import { http, unwrapApiResponse } from './client'
 import type { ApiResponse } from '../types/api'
 import type { PageResult } from '../types/api'
 import type {
-  Grade, PageQuery, PanoramaEquipmentContext, ProcessDetail, ProcessEquipmentPayload, ProcessStartPayload,
+  AttendanceNotice, AttendanceRequestPayload, AttendanceStatus, Grade, PageQuery, PanoramaEquipmentContext, ProcessAttendancePayload, ProcessDetail, ProcessEquipmentPayload, ProcessStartPayload,
   ReservationDetail, ReservationPayload, ResubmissionPayload, ReviewCompletePayload, ReviewDetail, ReviewListItem,
-  SubmissionPayload, TeachingCourse, TeachingProcess, TeachingProcessBrief, TeachingReservation, TeachingSubmission,
+  SubmissionPayload, TeachingClass, TeachingCourse, TeachingOption, TeachingProcess, TeachingProcessBrief, TeachingReservation, TeachingSubmission,
   TeachingSubmissionDetail, TeachingTask, TeachingTaskDetail, TeachingTaskPayload,
   TeachingStatisticsEndpoint, TeachingStatisticsFilter, TeachingStatisticsResult,
+  UploadedSubmissionFile,
 } from '../types/teaching'
 
 function sceneParams(sceneId?: number) {
@@ -20,6 +21,36 @@ export const teachingApi = {
   },
   async getCourses(params: PageQuery & { semester?: string }): Promise<PageResult<TeachingCourse>> {
     const response = await http.get<ApiResponse<PageResult<TeachingCourse>>>('/teaching/courses', { params })
+    return unwrapApiResponse(response.data)
+  },
+
+  async getCourseClasses(courseId: number): Promise<TeachingClass[]> {
+    const response = await http.get<ApiResponse<TeachingClass[]>>(`/teaching/courses/${courseId}/classes`)
+    return unwrapApiResponse(response.data)
+  },
+
+  async getClasses(): Promise<TeachingClass[]> {
+    const response = await http.get<ApiResponse<TeachingClass[]>>('/teaching/classes')
+    return unwrapApiResponse(response.data)
+  },
+
+  async getTeachers(): Promise<TeachingOption[]> {
+    const response = await http.get<ApiResponse<TeachingOption[]>>('/teaching/teachers')
+    return unwrapApiResponse(response.data)
+  },
+
+  async getTeachingRooms(): Promise<TeachingOption[]> {
+    const response = await http.get<ApiResponse<TeachingOption[]>>('/teaching/rooms')
+    return unwrapApiResponse(response.data)
+  },
+
+  async getTeachingEquipment(): Promise<TeachingOption[]> {
+    const response = await http.get<ApiResponse<TeachingOption[]>>('/teaching/equipment')
+    return unwrapApiResponse(response.data)
+  },
+
+  async updateCourseClasses(courseId: number, classIds: number[]): Promise<TeachingClass[]> {
+    const response = await http.put<ApiResponse<TeachingClass[]>>(`/teaching/courses/${courseId}/classes`, classIds)
     return unwrapApiResponse(response.data)
   },
 
@@ -60,6 +91,13 @@ export const teachingApi = {
 
   async createSubmission(taskId: number, payload: SubmissionPayload): Promise<TeachingSubmissionDetail> {
     const response = await http.post<ApiResponse<TeachingSubmissionDetail>>(`/teaching/tasks/${taskId}/submissions`, payload)
+    return unwrapApiResponse(response.data)
+  },
+
+  async uploadSubmissionFile(file: File): Promise<UploadedSubmissionFile> {
+    const form = new FormData()
+    form.append('file', file)
+    const response = await http.post<ApiResponse<UploadedSubmissionFile>>('/teaching/submission-files', form)
     return unwrapApiResponse(response.data)
   },
 
@@ -168,8 +206,28 @@ export const teachingApi = {
     return unwrapApiResponse(response.data)
   },
 
-  async recordAttendance(id: number): Promise<ProcessDetail> {
-    const response = await http.post<ApiResponse<ProcessDetail>>(`/teaching/process/${id}/attendance`)
+  async recordAttendance(id: number, payload?: ProcessAttendancePayload): Promise<ProcessDetail> {
+    const response = await http.post<ApiResponse<ProcessDetail>>(`/teaching/process/${id}/attendance`, payload ?? {})
+    return unwrapApiResponse(response.data)
+  },
+
+  async requestAttendance(id: number): Promise<ProcessDetail> {
+    const response = await http.post<ApiResponse<ProcessDetail>>(`/teaching/process/${id}/attendance-request`)
+    return unwrapApiResponse(response.data)
+  },
+
+  async requestAttendanceBatch(payload: AttendanceRequestPayload): Promise<{ sent: number; skipped: number }> {
+    const response = await http.post<ApiResponse<{ sent: number; skipped: number }>>('/teaching/process/attendance-requests', payload)
+    return unwrapApiResponse(response.data)
+  },
+
+  async getAttendanceNotices(): Promise<AttendanceNotice[]> {
+    const response = await http.get<ApiResponse<AttendanceNotice[]>>('/teaching/process/attendance-notices')
+    return unwrapApiResponse(response.data)
+  },
+
+  async getAttendanceStatus(taskId: number): Promise<AttendanceStatus[]> {
+    const response = await http.get<ApiResponse<AttendanceStatus[]>>(`/teaching/process/tasks/${taskId}/attendance`)
     return unwrapApiResponse(response.data)
   },
 
@@ -188,8 +246,8 @@ export const teachingApi = {
     return unwrapApiResponse(response.data)
   },
 
-  async getProcessDetail(processId: number): Promise<TeachingProcessBrief> {
-    const response = await http.get<ApiResponse<TeachingProcessBrief>>(`/teaching/process/${processId}`)
+  async getProcessDetail(processId: number): Promise<ProcessDetail> {
+    const response = await http.get<ApiResponse<ProcessDetail>>(`/teaching/process/${processId}`)
     return unwrapApiResponse(response.data)
   },
 

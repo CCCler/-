@@ -2,6 +2,7 @@ package com.hd.lab.teaching.mapper;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -11,6 +12,13 @@ import java.util.Map;
 
 @Mapper
 public interface TeachingSubmissionMapper {
+
+    @Insert("""
+        INSERT INTO file_resource(file_name,file_type,file_size,file_path,uploader_id,created_at)
+        VALUES (#{file.fileName},#{file.fileType},#{file.fileSize},#{file.filePath},#{file.uploaderId},NOW())
+        """)
+    @Options(useGeneratedKeys = true, keyProperty = "file.id")
+    int insertFileResource(@Param("file") Map<String,Object> file);
 
     @Select("""
         SELECT t.id taskId,t.title taskTitle,t.course_id courseId,t.status taskStatus,t.deadline,
@@ -81,7 +89,7 @@ public interface TeachingSubmissionMapper {
     @Update("""
         UPDATE experiment_submission SET status='returned',returned_at=NOW(),returned_by=#{teacherId},
           return_comment=#{comment},updated_at=NOW(),updated_by=#{teacherId}
-        WHERE id=#{id} AND status IN ('submitted','resubmitted','late_submitted') AND deleted=0
+        WHERE id=#{id} AND status IN ('submitted','resubmitted','late_submitted','reviewing') AND deleted=0
         """)
     int markReturned(@Param("id") Long id,@Param("teacherId") Long teacherId,@Param("comment") String comment);
 
