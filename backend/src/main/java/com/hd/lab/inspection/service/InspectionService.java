@@ -100,14 +100,14 @@ public class InspectionService {
     @Transactional
     public Map<String, Object> createReport(InspectionReportRequest request, LoginUser loginUser) {
         Long operatorId = loginUser.getUserId();
-        boolean isAdmin = loginUser.getRoles().contains("ROLE_ADMIN");
+        boolean isAdmin = loginUser.getRoles().contains("ROLE_ADMIN")
+                || loginUser.getRoles().contains("ROLE_LAB_MANAGER");
         Long taskId = inspectionMapper.selectTaskIdByNo(request.getTaskNo());
         if (taskId == null) {
             throw badRequest("inspection task not found");
         }
-        Long assigneeId = inspectionMapper.selectAssigneeIdByTaskId(taskId);
-        if (!isAdmin && assigneeId != null && !assigneeId.equals(operatorId)) {
-            throw badRequest("只有被分派的检测人员才能归档报告");
+        if (!isAdmin) {
+            throw badRequest("只有系统管理员和实验室管理员才能归档报告");
         }
         Long applicationId = inspectionMapper.selectApplicationIdByTaskId(taskId);
         String reportNo = nextNo("IR");

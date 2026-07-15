@@ -30,6 +30,23 @@ public interface ElnMapper {
         """)
     List<Map<String, Object>> selectNotebooks();
 
+    @Select("""
+        SELECT n.id,
+               n.notebook_no AS notebookNo,
+               n.owner_id AS ownerId,
+               u.real_name AS owner,
+               n.title,
+               n.experiment,
+               n.template_id AS templateId,
+               n.status,
+               DATE_FORMAT(n.created_at, '%Y-%m-%d %H:%i:%s') AS createdAt
+        FROM eln_notebook n
+        LEFT JOIN sys_user u ON u.id = n.owner_id
+        WHERE n.deleted = 0 AND n.owner_id = #{ownerId}
+        ORDER BY n.created_at DESC
+        """)
+    List<Map<String, Object>> selectNotebooksByOwner(@Param("ownerId") Long ownerId);
+
     @Select("SELECT COUNT(1) FROM eln_notebook WHERE deleted = 0 AND id = #{id}")
     long countNotebookById(@Param("id") Long id);
 
@@ -69,6 +86,27 @@ public interface ElnMapper {
         ORDER BY e.updated_at DESC
         """)
     List<Map<String, Object>> selectEntries();
+
+    @Select("""
+        SELECT e.id,
+               e.entry_no AS entryNo,
+               e.notebook_id AS notebookId,
+               n.notebook_no AS notebookNo,
+               n.title AS notebookTitle,
+               e.title,
+               e.content,
+               e.author_id AS authorId,
+               u.real_name AS author,
+               e.version,
+               e.status,
+               DATE_FORMAT(e.updated_at, '%Y-%m-%d %H:%i:%s') AS updatedAt
+        FROM eln_entry e
+        JOIN eln_notebook n ON n.id = e.notebook_id
+        LEFT JOIN sys_user u ON u.id = e.author_id
+        WHERE e.deleted = 0 AND e.author_id = #{authorId}
+        ORDER BY e.updated_at DESC
+        """)
+    List<Map<String, Object>> selectEntriesByAuthor(@Param("authorId") Long authorId);
 
     @Select("SELECT COUNT(1) FROM eln_entry WHERE deleted = 0 AND id = #{id}")
     long countEntryById(@Param("id") Long id);

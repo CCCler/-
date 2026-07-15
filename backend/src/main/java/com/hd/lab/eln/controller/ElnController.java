@@ -42,8 +42,8 @@ public class ElnController {
     }
 
     @GetMapping("/notebooks")
-    public ApiResponse<List<Map<String, Object>>> notebooks() {
-        return ApiResponse.success(elnService.notebooks());
+    public ApiResponse<List<Map<String, Object>>> notebooks(@AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(elnService.notebooks(loginUser));
     }
 
     @GetMapping("/notebooks/{notebookNo}")
@@ -52,19 +52,19 @@ public class ElnController {
     }
 
     @PostMapping("/notebooks")
-    @PreAuthorize("hasAnyRole('ROLE_STUDENT', 'ROLE_RESEARCHER', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_STUDENT', 'ROLE_RESEARCHER', 'ROLE_ADMIN', 'ROLE_LAB_MANAGER')")
     public ApiResponse<Map<String, Object>> createNotebook(@Valid @RequestBody ElnNotebookRequest request,
                                                             @AuthenticationPrincipal LoginUser loginUser) {
         return ApiResponse.success(elnService.createNotebook(request, loginUser.getUserId()));
     }
 
     @GetMapping("/entries")
-    public ApiResponse<List<Map<String, Object>>> entries() {
-        return ApiResponse.success(elnService.entries());
+    public ApiResponse<List<Map<String, Object>>> entries(@AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.success(elnService.entries(loginUser));
     }
 
     @PostMapping("/entries")
-    @PreAuthorize("hasAnyRole('ROLE_STUDENT', 'ROLE_RESEARCHER', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_STUDENT', 'ROLE_RESEARCHER', 'ROLE_ADMIN', 'ROLE_LAB_MANAGER')")
     public ApiResponse<Map<String, Object>> createEntry(@Valid @RequestBody ElnEntryRequest request,
                                                          @AuthenticationPrincipal LoginUser loginUser) {
         return ApiResponse.success(elnService.createEntry(request, loginUser.getUserId()));
@@ -98,7 +98,7 @@ public class ElnController {
     }
 
     @PostMapping("/reviews")
-    @PreAuthorize("hasAnyRole('ROLE_TEACHER', 'ROLE_ADMIN')")
+    @PreAuthorize("hasAnyRole('ROLE_TEACHER', 'ROLE_ADMIN', 'ROLE_LAB_MANAGER')")
     public ApiResponse<Map<String, Object>> createReview(@Valid @RequestBody ElnReviewRequest request,
                                                           @AuthenticationPrincipal LoginUser loginUser) {
         return ApiResponse.success(elnService.createReview(request, loginUser.getUserId()));

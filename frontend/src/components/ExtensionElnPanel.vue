@@ -29,44 +29,8 @@ const notebookForm = reactive({ title: '', experiment: '', templateId: '' })
 const entryForm = reactive({ notebookNo: '', title: '', content: '', attachmentUrl: '' })
 const uploadedFiles = ref<{ name: string; path: string }[]>([])
 
-const uploadHeaders = computed(() => ({
-  Authorization: `Bearer ${localStorage.getItem('lab-platform-token') ?? ''}`,
-}))
-
-const addedFileNames = new Set<string>()
-
-function handleUploadChange(uploadFile: any) {
-  const raw = uploadFile?.raw
-  if (!raw) return
-  // 避免重复添加
-  if (addedFileNames.has(raw.name)) return
-  addedFileNames.add(raw.name)
-  uploadedFiles.value.push({ name: raw.name, path: '' })
-}
-
-function handleUploadSuccess(response: any, _uploadFile: any) {
-  const data = (response && response.data) ? response.data : response
-  const serverPath = data?.filePath || ''
-  const fileName = data?.fileName || ''
-  console.log('上传成功, serverPath:', serverPath, 'fileName:', fileName)
-  // 找到第一个 path 为空的文件，更新其 path
-  const item = uploadedFiles.value.find(f => !f.path)
-  if (item) {
-    item.path = serverPath
-    item.name = fileName || item.name
-    console.log('已更新文件路径:', item)
-  } else {
-    console.log('未找到空 path 的文件，当前列表:', uploadedFiles.value)
-  }
-}
-
-function handleUploadError() {
-  ElMessage.error('文件上传失败')
-}
-
 function openEntryDialog() {
   uploadedFiles.value = []
-  addedFileNames.clear()
   entryForm.notebookNo = ''
   entryForm.title = ''
   entryForm.content = ''
@@ -90,9 +54,11 @@ async function loadTemplateForEntry() {
 }
 
 function removeFile(index: number) {
-  const name = uploadedFiles.value[index]?.name
-  if (name) addedFileNames.delete(name)
   uploadedFiles.value.splice(index, 1)
+}
+
+function previewFile(file: { name: string; path: string }) {
+  window.open(`/api/eln/files/${encodeURIComponent(file.path)}`, '_blank')
 }
 
 async function customUpload(options: any) {
@@ -101,21 +67,20 @@ async function customUpload(options: any) {
   formData.append('file', rawFile)
   try {
     const res = await http.post('/eln/files', formData)
-    console.log('上传响应:', res.data)
     if (res.data?.code === 0) {
-      handleUploadSuccess(res.data, rawFile)
+      const data = res.data.data
+      uploadedFiles.value.push({ name: data.fileName || rawFile.name, path: data.filePath || '' })
+      ElMessage.success(`附件 ${data.fileName || rawFile.name} 上传成功`)
     } else {
-      options.onError(new Error(res.data?.message || '上传失败'))
+      ElMessage.error(res.data?.message || '上传失败')
     }
   } catch (e: any) {
-    console.error('上传请求异常:', e?.response?.status, e?.response?.data, e?.message)
-    options.onError(e)
+    ElMessage.error('附件上传失败: ' + (e?.message ?? '未知错误'))
   }
 }
 const reviewForm = reactive({ entryNo: '', comment: '', conclusion: '' })
 const editForm = reactive({ entryNo: '', title: '', content: '' })
 const editUploadedFiles = ref<{ name: string; path: string }[]>([])
-const editAddedNames = new Set<string>()
 
 function openDialog(key: ActionKey) {
   if (key === 'createNotebook') {
@@ -142,43 +107,26 @@ async function openEditDialog(row: any) {
   editForm.title = ''
   editForm.content = ''
   editUploadedFiles.value = []
-  editAddedNames.clear()
   dialogVisible.editEntry = true
   try {
     const res = await http.get(`/eln/entries/${encodeURIComponent(row.entryNo)}/versions`)
     if (res.data?.code === 0 && res.data?.data) {
       editForm.title = res.data.data.title || ''
       editForm.content = res.data.data.content || ''
-      // 加载已有附件
       const existing = res.data.data.attachments || []
       existing.forEach((a: any) => {
         editUploadedFiles.value.push({ name: a.fileName, path: a.filePath })
-        editAddedNames.add(a.fileName)
       })
     }
   } catch { /* fallback */ }
 }
 
-function handleEditUploadChange(uploadFile: any) {
-  const raw = uploadFile?.raw
-  if (!raw) return
-  if (editAddedNames.has(raw.name)) return
-  editAddedNames.add(raw.name)
-  editUploadedFiles.value.push({ name: raw.name, path: '' })
-}
-
-function handleEditUploadSuccess(response: any, _uploadFile: any) {
-  const data = (response && response.data) ? response.data : response
-  const serverPath = data?.filePath || ''
-  const fileName = data?.fileName || ''
-  const item = editUploadedFiles.value.find(f => !f.path)
-  if (item) { item.path = serverPath; item.name = fileName || item.name }
-}
-
 function removeEditFile(index: number) {
-  const name = editUploadedFiles.value[index]?.name
-  if (name) editAddedNames.delete(name)
   editUploadedFiles.value.splice(index, 1)
+}
+
+function previewEditFile(file: { name: string; path: string }) {
+  window.open(`/api/eln/files/${encodeURIComponent(file.path)}`, '_blank')
 }
 
 async function editCustomUpload(options: any) {
@@ -188,12 +136,14 @@ async function editCustomUpload(options: any) {
   try {
     const res = await http.post('/eln/files', formData)
     if (res.data?.code === 0) {
-      handleEditUploadSuccess(res.data, rawFile)
+      const data = res.data.data
+      editUploadedFiles.value.push({ name: data.fileName || rawFile.name, path: data.filePath || '' })
+      ElMessage.success(`附件 ${data.fileName || rawFile.name} 上传成功`)
     } else {
-      options.onError(new Error(res.data?.message || '上传失败'))
+      ElMessage.error(res.data?.message || '上传失败')
     }
   } catch (e: any) {
-    options.onError(e)
+    ElMessage.error('附件上传失败: ' + (e?.message ?? '未知错误'))
   }
 }
 
@@ -268,7 +218,6 @@ async function submitEntry() {
     } as any)
     ElMessage.success(`记录创建成功！编号：${result.entryNo}，版本：v${result.version}`)
     uploadedFiles.value = []
-    addedFileNames.clear()
     dialogVisible.createEntry = false
     await loadData()
   } catch (e: any) {
@@ -321,12 +270,14 @@ onMounted(() => { loadData(); loadTemplates() })
 
 <template>
   <div>
-    <div class="extension-section-title">快捷操作</div>
-    <div class="action-bar">
-      <el-button v-if="auth.hasRole('student', 'researcher', 'admin')" type="primary" @click="openDialog('createNotebook')">创建记录本</el-button>
-      <el-button v-if="auth.hasRole('student', 'researcher', 'admin')" type="primary" @click="openEntryDialog">填写记录</el-button>
-      <el-button v-if="auth.hasRole('teacher', 'admin')" type="success" @click="openDialog('createReview')">教师批注</el-button>
-    </div>
+    <template v-if="!auth.hasRole('safety', 'leader')">
+      <div class="extension-section-title">快捷操作</div>
+      <div class="action-bar">
+        <el-button v-if="auth.hasRole('student', 'researcher', 'admin', 'lab_manager')" type="primary" @click="openDialog('createNotebook')">创建记录本</el-button>
+        <el-button v-if="auth.hasRole('student', 'researcher', 'admin', 'lab_manager')" type="primary" @click="openEntryDialog">填写记录</el-button>
+        <el-button v-if="auth.hasRole('teacher', 'admin', 'lab_manager')" type="success" @click="openDialog('createReview')">教师批注</el-button>
+      </div>
+    </template>
 
     <!-- 记录本列表 -->
     <div class="extension-section-title">实验记录本</div>
@@ -354,8 +305,8 @@ onMounted(() => { loadData(); loadTemplates() })
       <el-table-column label="操作" width="180" fixed="right">
         <template #default="{ row }">
           <el-button size="small" text type="primary" @click="viewVersions(row.entryNo)">版本</el-button>
-          <el-button v-if="auth.hasRole('student', 'researcher', 'admin')" size="small" text type="warning" @click="openEditDialog(row)">编辑</el-button>
-          <el-button v-if="auth.hasRole('teacher', 'admin') && (row.status === 'draft' || row.status === '已提交')" size="small" text type="success" @click="openReviewDialog(row.entryNo)">批注</el-button>
+          <el-button v-if="auth.hasRole('student', 'researcher', 'admin', 'lab_manager')" size="small" text type="warning" @click="openEditDialog(row)">编辑</el-button>
+          <el-button v-if="auth.hasRole('teacher', 'admin', 'lab_manager') && (row.status === 'draft' || row.status === '已提交')" size="small" text type="success" @click="openReviewDialog(row.entryNo)">批注</el-button>
           <el-tag v-else-if="row.status === 'reviewed'" type="success" size="small">已批注</el-tag>
         </template>
       </el-table-column>
@@ -398,23 +349,32 @@ onMounted(() => { loadData(); loadTemplates() })
           <el-input v-model="entryForm.content" type="textarea" :rows="4" placeholder="填写实验步骤、数据、结论等" />
         </el-form-item>
         <el-form-item label="附件">
-          <el-upload
-            :http-request="customUpload"
-            :on-change="handleUploadChange"
-            :show-file-list="false"
-            :accept="'*'"
-            drag
-            multiple
-          >
-            <el-icon><UploadFilled /></el-icon>
-            <div>拖拽文件到此处或点击上传</div>
-          </el-upload>
-          <div v-if="uploadedFiles.length" class="uploaded-files">
-            <div class="uploaded-files__title">已上传 {{ uploadedFiles.length }} 个文件：</div>
-            <div v-for="(f, i) in uploadedFiles" :key="i" class="uploaded-files__item">
-              <span>📎 {{ f.name }}</span>
-              <el-button size="small" text type="danger" @click="removeFile(i)">移除</el-button>
-            </div>
+          <div class="report-upload-box">
+            <el-upload
+              :http-request="customUpload"
+              :show-file-list="false"
+              accept="*"
+              drag
+              class="report-upload-dragger"
+            >
+              <div v-if="uploadedFiles.length === 0">
+                <el-icon><UploadFilled /></el-icon>
+                <div>拖拽文件到此处或点击上传</div>
+              </div>
+              <div v-else class="report-file-list">
+                <div v-for="(f, i) in uploadedFiles" :key="i" class="report-file-item">
+                  <span class="report-file-name">{{ f.name }}</span>
+                  <span class="report-file-actions">
+                    <el-button size="small" link type="primary" @click.stop="previewFile(f)">预览</el-button>
+                    <el-button size="small" link type="danger" @click.stop="removeFile(i)">删除</el-button>
+                  </span>
+                </div>
+                <div class="report-upload-more">
+                  <el-icon><UploadFilled /></el-icon>
+                  <span>继续上传</span>
+                </div>
+              </div>
+            </el-upload>
           </div>
         </el-form-item>
       </el-form>
@@ -460,23 +420,32 @@ onMounted(() => { loadData(); loadTemplates() })
           <el-input v-model="editForm.content" type="textarea" :rows="6" placeholder="编辑实验内容" />
         </el-form-item>
         <el-form-item label="附件">
-          <el-upload
-            :http-request="editCustomUpload"
-            :on-change="handleEditUploadChange"
-            :show-file-list="false"
-            :accept="'*'"
-            drag
-            multiple
-          >
-            <el-icon :size="28"><UploadFilled /></el-icon>
-            <div style="margin-top: 4px">拖拽文件到此处或点击上传</div>
-          </el-upload>
-          <div v-if="editUploadedFiles.length" class="uploaded-files" style="margin-top: 8px">
-            <div class="uploaded-files__title">已上传 {{ editUploadedFiles.length }} 个文件：</div>
-            <div v-for="(f, i) in editUploadedFiles" :key="i" class="uploaded-files__item">
-              <span>📎 {{ f.name }}</span>
-              <el-button size="small" text type="danger" @click="removeEditFile(i)">移除</el-button>
-            </div>
+          <div class="report-upload-box">
+            <el-upload
+              :http-request="editCustomUpload"
+              :show-file-list="false"
+              accept="*"
+              drag
+              class="report-upload-dragger"
+            >
+              <div v-if="editUploadedFiles.length === 0">
+                <el-icon :size="28"><UploadFilled /></el-icon>
+                <div style="margin-top: 4px">拖拽文件到此处或点击上传</div>
+              </div>
+              <div v-else class="report-file-list">
+                <div v-for="(f, i) in editUploadedFiles" :key="i" class="report-file-item">
+                  <span class="report-file-name">{{ f.name }}</span>
+                  <span class="report-file-actions">
+                    <el-button size="small" link type="primary" @click.stop="previewEditFile(f)">预览</el-button>
+                    <el-button size="small" link type="danger" @click.stop="removeEditFile(i)">删除</el-button>
+                  </span>
+                </div>
+                <div class="report-upload-more">
+                  <el-icon><UploadFilled /></el-icon>
+                  <span>继续上传</span>
+                </div>
+              </div>
+            </el-upload>
           </div>
         </el-form-item>
       </el-form>
@@ -561,26 +530,55 @@ onMounted(() => { loadData(); loadTemplates() })
   margin-bottom: 6px;
 }
 
-.uploaded-files {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background: var(--el-fill-color-lighter);
+.report-upload-box {
+  width: 100%;
 }
 
-.uploaded-files__title {
-  margin-bottom: 8px;
+.report-upload-dragger :deep(.el-upload-dragger) {
+  padding: 16px;
+}
+
+.report-file-list {
+  width: 100%;
+}
+
+.report-file-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.report-file-item:last-child {
+  border-bottom: none;
+}
+
+.report-file-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
+  text-align: left;
 }
 
-.uploaded-files__item {
+.report-file-actions {
+  flex-shrink: 0;
+  margin-left: 12px;
+  display: flex;
+  gap: 4px;
+}
+
+.report-upload-more {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 4px 0;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 0 4px;
+  color: var(--el-color-primary);
   font-size: 13px;
+  cursor: pointer;
+  border-top: 1px dashed var(--el-border-color-light);
 }
 </style>

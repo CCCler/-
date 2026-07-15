@@ -6,6 +6,7 @@ import com.hd.lab.eln.dto.ElnEntryRequest;
 import com.hd.lab.eln.dto.ElnNotebookRequest;
 import com.hd.lab.eln.dto.ElnReviewRequest;
 import com.hd.lab.eln.mapper.ElnMapper;
+import com.hd.lab.security.LoginUser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -33,7 +34,10 @@ public class ElnService {
         this.elnMapper = elnMapper;
     }
 
-    public List<Map<String, Object>> notebooks() {
+    public List<Map<String, Object>> notebooks(LoginUser user) {
+        if (isStudentOrResearcher(user)) {
+            return elnMapper.selectNotebooksByOwner(user.getUserId());
+        }
         return elnMapper.selectNotebooks();
     }
 
@@ -53,8 +57,16 @@ public class ElnService {
         return Map.of("notebookNo", notebookNo);
     }
 
-    public List<Map<String, Object>> entries() {
+    public List<Map<String, Object>> entries(LoginUser user) {
+        if (isStudentOrResearcher(user)) {
+            return elnMapper.selectEntriesByAuthor(user.getUserId());
+        }
         return elnMapper.selectEntries();
+    }
+
+    private boolean isStudentOrResearcher(LoginUser user) {
+        if (user == null) return false;
+        return user.getRoles().contains("ROLE_STUDENT") || user.getRoles().contains("ROLE_RESEARCHER");
     }
 
     @Transactional
@@ -65,7 +77,6 @@ public class ElnService {
         }
         String entryNo = nextNo("ELN");
         elnMapper.insertEntry(entryNo, notebookId, authorId, request.getTitle(), request.getContent());
-        elnMapper.insertVersionHistory(entryNo, authorId, "创建记录 v1");
         Long entryId = elnMapper.selectEntryIdByNo(entryNo);
         if (request.getAttachmentUrl() != null && !request.getAttachmentUrl().isBlank() && entryId != null) {
             for (String filePath : request.getAttachmentUrl().split(",")) {
@@ -76,6 +87,7 @@ public class ElnService {
                 }
             }
         }
+        elnMapper.insertVersionHistory(entryNo, authorId, "创建记录 v1");
         return Map.of("entryNo", entryNo, "version", 1);
     }
 
