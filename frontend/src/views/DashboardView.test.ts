@@ -1,10 +1,20 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../stores/auth'
 import DashboardView from './DashboardView.vue'
 
+const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }))
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: routerPush }),
+}))
+
 describe('DashboardView', () => {
+  beforeEach(() => {
+    routerPush.mockReset()
+  })
+
   it('provides the five smart laboratory operations nodes', () => {
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -109,5 +119,51 @@ describe('DashboardView', () => {
 
     expect(wrapper.find('[data-testid="radial-dashboard"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('智慧实验室运行中心')
+  })
+
+  it('shows a teacher-focused aurora portal and opens the teaching overview', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.user = { id: 8, username: 'teacher01', realName: '周老师', userType: 'teacher', dept: '化学实验中心', status: 'enabled' }
+    auth.roles = ['ROLE_TEACHER']
+
+    const wrapper = mount(DashboardView, {
+      global: {
+        plugins: [pinia],
+        stubs: { RadialOrbitalTimeline: true },
+      },
+    })
+
+    const portal = wrapper.get('[data-testid="role-aurora-portal"]')
+    expect(portal.text()).toContain('周老师，开启今天的教学工作')
+    expect(portal.text()).toContain('实验课程、学生进度与教学数据')
+    expect(portal.get('button').text()).toContain('进入教学总览')
+
+    await portal.get('button').trigger('click')
+    expect(routerPush).toHaveBeenCalledWith('/teaching/dashboard')
+  })
+
+  it('shows a student-focused aurora portal and opens important notices', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.user = { id: 9, username: 'student01', realName: '陈同学', userType: 'student', dept: '材料学院', status: 'enabled' }
+    auth.roles = ['ROLE_STUDENT']
+
+    const wrapper = mount(DashboardView, {
+      global: {
+        plugins: [pinia],
+        stubs: { RadialOrbitalTimeline: true },
+      },
+    })
+
+    const portal = wrapper.get('[data-testid="role-aurora-portal"]')
+    expect(portal.text()).toContain('陈同学，别错过实验室的重要动态')
+    expect(portal.text()).toContain('课程安排、安全提醒与审核进展')
+    expect(portal.get('button').text()).toContain('查看重要通知')
+
+    await portal.get('button').trigger('click')
+    expect(routerPush).toHaveBeenCalledWith('/notices')
   })
 })

@@ -2,13 +2,46 @@
 import { Box, Cpu, Lightning, Monitor, Warning } from '@element-plus/icons-vue'
 import { Activity, Radio } from '@lucide/vue'
 import { computed, markRaw } from 'vue'
+import { useRouter } from 'vue-router'
 import RadialOrbitalTimeline from '../components/RadialOrbitalTimeline.vue'
+import RoleAuroraPortal from '../components/RoleAuroraPortal.vue'
 import type { OrbitalItem } from '../components/RadialOrbitalTimeline.vue'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
+const router = useRouter()
 const displayName = computed(() => auth.user?.realName || auth.user?.username || '实验室成员')
 const canViewOperations = computed(() => auth.hasRole('ROLE_ADMIN', 'ROLE_LAB_MANAGER'))
+const isTeacher = computed(() => auth.user?.userType === 'teacher' || auth.hasRole('ROLE_TEACHER'))
+const isStudent = computed(() => auth.user?.userType === 'student' || auth.hasRole('ROLE_STUDENT'))
+const welcomeDescription = computed(() => {
+  if (isTeacher.value) return '从这里快速进入课程组织、学生进度与教学数据。'
+  if (isStudent.value) return '从这里关注课程安排、安全提醒与实验室最新动态。'
+  return '这里汇总你的智慧实验室运行视图与管理入口。'
+})
+const rolePortal = computed(() => {
+  if (isTeacher.value) {
+    return {
+      role: 'teacher' as const,
+      eyebrow: 'TEACHING STUDIO / 教师工作入口',
+      title: `${displayName.value}，开启今天的教学工作`,
+      description: '实验课程、学生进度与教学数据已汇集于此，让每一次指导都有清晰依据。',
+      actionLabel: '进入教学总览',
+      path: '/teaching/dashboard',
+    }
+  }
+  if (isStudent.value) {
+    return {
+      role: 'student' as const,
+      eyebrow: 'STUDENT SIGNAL / 学生信息入口',
+      title: `${displayName.value}，别错过实验室的重要动态`,
+      description: '课程安排、安全提醒与审核进展会在这里及时送达，重要信息一目了然。',
+      actionLabel: '查看重要通知',
+      path: '/notices',
+    }
+  }
+  return null
+})
 
 const operations: OrbitalItem[] = [
   {
@@ -96,7 +129,7 @@ A`,
         <div>
           <p>SMART LAB WORKBENCH / 个性化工作台</p>
           <h1>欢迎回来，{{ displayName }}</h1>
-          <small>这里汇总你的智慧实验室运行视图与管理入口。</small>
+          <small>{{ welcomeDescription }}</small>
         </div>
       </div>
       <div class="dashboard-welcome__status">
@@ -104,6 +137,16 @@ A`,
         <span>业务信号实时同步</span>
       </div>
     </header>
+
+    <RoleAuroraPortal
+      v-if="rolePortal"
+      :role="rolePortal.role"
+      :eyebrow="rolePortal.eyebrow"
+      :title="rolePortal.title"
+      :description="rolePortal.description"
+      :action-label="rolePortal.actionLabel"
+      @action="router.push(rolePortal.path)"
+    />
 
     <section v-if="canViewOperations" class="operations-center">
       <header class="smart-lab-header">
