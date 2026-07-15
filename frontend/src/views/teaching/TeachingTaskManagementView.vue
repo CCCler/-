@@ -25,6 +25,13 @@ const dialogVisible = ref(false)
 const editingId = ref<number>()
 const form = reactive<TeachingTaskPayload>({ courseId: 0, title: '', content: '', deadline: '', attachmentIds: [], equipmentRequirements: [] })
 const canManage = computed(() => auth.can('teaching:task:manage'))
+const taskStatusOptions = [
+  { label: '草稿', value: 'draft' },
+  { label: '已发布', value: 'published' },
+  { label: '进行中', value: 'in_progress' },
+  { label: '已关闭', value: 'closed' },
+  { label: '已归档', value: 'archived' },
+]
 
 async function load() {
   loading.value = true; error.value = ''
@@ -98,7 +105,7 @@ watch(() => form.courseId, (courseId) => {
     <SearchPanel @search="query.page = 1; load()" @reset="reset">
       <el-form-item label="关键词"><el-input v-model="query.keyword" placeholder="任务编号或标题" clearable /></el-form-item>
       <el-form-item label="课程"><el-select v-model="query.courseId" placeholder="全部课程" clearable style="width:180px"><el-option v-for="course in courses" :key="course.id" :label="course.name" :value="course.id" /></el-select></el-form-item>
-      <el-form-item label="状态"><el-select v-model="query.status" placeholder="全部状态" clearable style="width:150px"><el-option v-for="item in ['draft','published','in_progress','closed','archived']" :key="item" :label="item" :value="item" /></el-select></el-form-item>
+      <el-form-item label="状态"><el-select v-model="query.status" placeholder="全部状态" clearable style="width:150px"><el-option v-for="item in taskStatusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
     </SearchPanel>
     <div v-if="error" class="teaching-error">{{ error }} <el-button link @click="load">重试</el-button></div>
     <div v-loading="loading">

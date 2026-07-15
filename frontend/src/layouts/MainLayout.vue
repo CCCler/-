@@ -236,17 +236,17 @@ const menuCatalog: MenuItem[] = [
   { path: '/efficiency', title: '效能管理', icon: 'TrendCharts', permission: 'efficiency:view' },
   { path: '/monitor', title: '运维监控中心', icon: 'Odometer', permission: 'system:monitor:view' },
   { path: '/teaching/workflow', title: '教师工作台', icon: 'Guide', permission: 'teaching:task:view', userTypes: ['teacher'] },
-  { path: '/teaching/dashboard', title: '教学总览', icon: 'DataAnalysis', permission: 'teaching:statistics:view' },
-  { path: '/teaching/tasks', title: '实验任务管理', icon: 'List', permission: 'teaching:task:view' },
-  { path: '/teaching/submissions', title: '实验报告提交', icon: 'Document', permission: 'teaching:submission:view' },
-  { path: '/teaching/analytics', title: '教学数据分析', icon: 'TrendCharts', permission: 'teaching:statistics:view' },
+  { path: '/teaching/dashboard', title: '教学总览', icon: 'DataAnalysis', permission: 'teaching:statistics:view', userTypes: ['admin', 'teacher', 'student'] },
+  { path: '/teaching/tasks', title: '实验任务管理', icon: 'List', permission: 'teaching:task:view', userTypes: ['admin', 'teacher'] },
+  { path: '/teaching/submissions', title: '实验报告提交', icon: 'Document', permission: 'teaching:submission:view', userTypes: ['admin', 'teacher'] },
+  { path: '/teaching/analytics', title: '教学数据分析', icon: 'TrendCharts', permission: 'teaching:statistics:view', userTypes: ['admin', 'teacher'] },
   { path: '/monitor/realtime', title: '实验室运行总览', icon: 'Monitor' },
   { path: '/monitor/alarms', title: '告警管理', icon: 'Warning' },
   { path: '/monitor/energy', title: '能耗分析', icon: 'Lightning' },
   { path: '/monitor/reports', title: '运行报表', icon: 'Document' },
   { path: '/monitor/dashboard', title: '监控大屏', icon: 'FullScreen' },
   { path: '/monitor/analysis', title: '智能分析', icon: 'MagicStick' },
-  { path: '/teaching/safety-access', title: '安全准入资格', icon: 'Finished', permission: 'teaching:safety-access:view' },
+  { path: '/teaching/safety-access', title: '安全准入资格', icon: 'Finished', permission: 'teaching:safety-access:view', userTypes: ['admin', 'student'] },
   { path: '/extensions', title: '扩展模块', icon: 'Connection' },
   { path: '/extensions/panorama', title: '3D 全景展示', icon: 'View' },
   { path: '/sample', title: '样品送检', icon: 'Tickets' },
@@ -255,8 +255,10 @@ const menuCatalog: MenuItem[] = [
   { path: '/audit', title: '操作审计', icon: 'DocumentChecked', permission: 'system:audit:view' },
 ]
 
-const studentHiddenMenuPaths = new Set(['/dashboard', '/iot', '/efficiency', '/teaching/tasks', '/sample'])
+const studentHiddenMenuPaths = new Set(['/dashboard', '/iot', '/efficiency', '/teaching/workflow', '/teaching/tasks', '/teaching/submissions', '/sample'])
 const teacherHiddenMenuGroups = new Set(['工作台', '运行监控', '数据分析'])
+const teacherHiddenMenuPaths = new Set(['/teaching/safety-access'])
+const managerHiddenMenuPaths = new Set(['/teaching/workflow', '/teaching/dashboard', '/teaching/safety-access', '/teaching/tasks', '/teaching/submissions', '/teaching/analytics'])
 const SIDEBAR_EXPANDED_GROUPS_KEY = 'lab-sidebar-expanded-groups'
 
 const menuGroupDefinitions = [
@@ -292,6 +294,8 @@ const availableMenus = computed(() => {
     : menuCatalog
   return menus.filter((menu) => {
     if (isStudent.value && (studentHiddenMenuPaths.has(menu.path) || menu.path.startsWith('/monitor'))) return false
+    if (isTeacher.value && teacherHiddenMenuPaths.has(menu.path)) return false
+    if (auth.user?.userType === 'manager' && managerHiddenMenuPaths.has(menu.path)) return false
     return (!menu.permission || auth.can(menu.permission))
       && (!menu.userTypes?.length || Boolean(auth.user?.userType && menu.userTypes.includes(auth.user.userType)))
   })

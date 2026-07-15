@@ -26,6 +26,18 @@ const canSubmitReview = computed(() =>
   canManage.value && ['submitted', 'resubmitted', 'late_submitted', 'reviewing', 'reviewed'].includes(submission.value?.status || ''),
 )
 const submitButtonText = computed(() => (isReviewed.value ? '修改评分' : '提交评分'))
+const submissionStatusLabels: Record<string, string> = {
+  not_submitted: '未提交',
+  draft: '草稿',
+  submitted: '已提交',
+  returned: '已退回',
+  resubmitted: '重新提交',
+  reviewing: '批阅中',
+  reviewed: '已批阅',
+  late_submitted: '迟交',
+  withdrawn: '已撤回',
+}
+const submissionStatusLabel = (status: string) => submissionStatusLabels[status] ?? status
 
 async function load() {
   loading.value = true
@@ -109,7 +121,7 @@ onMounted(load)
         <el-divider>历史版本</el-divider>
         <el-timeline>
           <el-timeline-item v-for="item in submission?.history" :key="item.id" :timestamp="item.submittedAt">
-            V{{ item.versionNo }} · {{ item.status }}
+            V{{ item.versionNo }} · {{ submissionStatusLabel(item.status) }}
           </el-timeline-item>
         </el-timeline>
       </main>

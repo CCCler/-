@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import SearchPanel from '../../components/SearchPanel.vue'
 import TeachingAnalyticsChart from '../../components/teaching/TeachingAnalyticsChart.vue'
 import { teachingApi } from '../../api/teaching'
@@ -34,7 +34,7 @@ const filters = reactive({
   endTime: '',
 })
 
-const endpoints: TeachingStatisticsEndpoint[] = ['tasks', 'submissions', 'scores', 'processes', 'resources']
+const endpoints: TeachingStatisticsEndpoint[] = ['overview', 'tasks', 'submissions', 'scores', 'processes', 'resources']
 
 const points = (endpoint: TeachingStatisticsEndpoint) =>
   (results[endpoint]?.series ?? []).map(({ label, value }) => ({
@@ -53,6 +53,41 @@ const resourcePoints = (kind: 'room' | 'equipment') =>
 const courseLabel = (course: TeachingCourse) => `${course.courseCode} · ${course.name}`
 const classLabel = (item: TeachingClass) => [item.grade, item.major, item.className].filter(Boolean).join(' · ')
 const taskLabel = (task: TeachingTask) => `${task.taskNo} · ${task.title}`
+
+const analyticsInsights = computed(() => {
+  const overview = results.overview?.metrics ?? {}
+  const submissionRate = Number(overview.submissionRate ?? 0)
+  const pendingReviewCount = Number(overview.pendingReviewCount ?? 0)
+  const averageScore = Number(overview.averageScore ?? 0)
+  const lateCount = labelValue('submissions', ['late_submitted'])
+  const reviewedCount = labelValue('submissions', ['reviewed'])
+  const runningProcessCount = labelValue('processes', ['running', 'in_progress'])
+  const completedProcessCount = labelValue('processes', ['completed'])
+  const busiestResource = (results.resources?.series ?? []).slice().sort((a, b) => b.value - a.value)[0]
+
+  const items = [
+    `当前提交率 ${submissionRate || 0}%，待批阅 ${pendingReviewCount} 份${averageScore ? `，平均分 ${averageScore}` : ''}。`,
+  ]
+  if (lateCount > 0) {
+    items.push(`迟交/补交记录共 ${lateCount} 份，建议优先查看提交分析中的异常状态。`)
+  } else if (reviewedCount > 0) {
+    items.push(`已完成反馈 ${reviewedCount} 份，当前批阅闭环较稳定。`)
+  } else {
+    items.push('暂未形成明显迟交或批阅结论，可先关注任务发布与过程启动情况。')
+  }
+  if (busiestResource) {
+    items.push(`${busiestResource.label.replace(/^room:|^equipment:/, '')} 使用最集中，可结合资源分析安排实验室和设备。`)
+  } else {
+    items.push(`当前进行中过程 ${runningProcessCount} 个、已完成过程 ${completedProcessCount} 个，过程数据积累后趋势会更清晰。`)
+  }
+  return items.slice(0, 3)
+})
+
+function labelValue(endpoint: TeachingStatisticsEndpoint, labels: string[]) {
+  return (results[endpoint]?.series ?? [])
+    .filter((item) => labels.includes(item.label))
+    .reduce((sum, item) => sum + item.value, 0)
+}
 
 async function loadOptions() {
   optionLoading.value = true
@@ -210,6 +245,16 @@ onMounted(async () => {
       <el-button link @click="load">重试</el-button>
     </div>
 
+    <section class="teaching-panel analytics-insights">
+      <div class="teaching-panel__head">
+        <h2>教学运行摘要</h2>
+        <span class="teaching-muted">根据当前筛选条件自动生成</span>
+      </div>
+      <ul>
+        <li v-for="item in analyticsInsights" :key="item">{{ item }}</li>
+      </ul>
+    </section>
+
     <el-tabs v-loading="loading" class="teaching-analytics-tabs" type="border-card">
       <el-tab-pane label="任务分析">
         <TeachingAnalyticsChart title="任务状态" type="line" :data="points('tasks')" />
@@ -238,6 +283,34 @@ onMounted(async () => {
 .teaching-analytics-tabs {
   width: 100%;
   min-width: 0;
+}
+.analytics-insights {
+  padding: 18px 20px;
+  border-color: #d9e9e2;
+  background: linear-gradient(135deg, #ffffff, #f4fbf7);
+}
+.analytics-insights ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.analytics-insights li {
+  position: relative;
+  padding-left: 18px;
+  color: #345c52;
+  line-height: 1.7;
+}
+.analytics-insights li::before {
+  position: absolute;
+  top: 0.72em;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2f8f6b;
+  content: '';
 }
 .teaching-analytics-tabs :deep(.el-tabs__content) {
   min-width: 0;

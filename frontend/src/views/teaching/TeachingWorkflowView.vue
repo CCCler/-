@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { teachingApi } from '../../api/teaching'
+import SubmissionStatusTag from '../../components/teaching/SubmissionStatusTag.vue'
+import TeachingStatusTag from '../../components/teaching/TeachingStatusTag.vue'
 import type { AttendanceStatus, TeachingCourse, TeachingProcess, TeachingStatisticsResult, TeachingSubmission, TeachingTask } from '../../types/teaching'
 
 const router = useRouter()
@@ -17,13 +19,16 @@ const attendanceSubmitting = ref(false)
 const selectedAttendanceTaskIds = ref<number[]>([])
 const selectedAttendanceTaskId = ref<number>()
 const attendanceStatuses = ref<AttendanceStatus[]>([])
+const taskAttendanceStatusMap = ref<Record<number, AttendanceStatus[]>>({})
 const attendanceLoading = ref(false)
 const attendanceForm = reactive({ startTime: '', endTime: '', remark: '' })
 
 const metrics = computed(() => statistics.value?.metrics ?? {})
 const draftTaskCount = computed(() => tasks.value.filter((item) => item.status === 'draft').length)
 const activeTaskCount = computed(() => tasks.value.filter((item) => ['published', 'in_progress'].includes(item.status)).length)
-const pendingReviewSubmissions = computed(() => submissions.value.filter((item) => ['submitted', 'resubmitted', 'reviewing', 'late_submitted'].includes(item.status)))
+const pendingReviewSubmissions = computed(() => submissions.value
+  .filter((item) => ['submitted', 'resubmitted', 'reviewing', 'late_submitted'].includes(item.status))
+  .sort((a, b) => reviewPriority(b) - reviewPriority(a) || submittedTime(a) - submittedTime(b)))
 const reviewedSubmissionCount = computed(() => submissions.value.filter((item) => item.status === 'reviewed').length)
 const unreviewedSubmissionCount = computed(() => submissions.value.filter((item) => item.status !== 'reviewed').length)
 const averageScore = computed(() => Number(metrics.value.averageScore ?? 0))
@@ -37,6 +42,21 @@ const attendanceRate = computed(() => {
   if (!attendanceStatuses.value.length) return 0
   return Math.round((signedAttendanceCount.value / attendanceStatuses.value.length) * 100)
 })
+const taskProgressRows = computed(() => tasks.value.map((task) => {
+  const taskSubmissions = submissions.value.filter((item) => item.taskId === task.id)
+  const taskAttendance = taskAttendanceStatusMap.value[task.id] ?? []
+  const classNames = [...new Set(taskAttendance.map((item) => item.className).filter(Boolean))]
+  const signedCount = taskAttendance.filter((item) => item.status === 'signed').length
+  const expectedCount = taskAttendance.length || undefined
+  return {
+    ...task,
+    classSummary: classNames.length ? classNames.slice(0, 2).join('、') + (classNames.length > 2 ? `等${classNames.length}个班` : '') : '未关联',
+    submittedCount: taskSubmissions.length,
+    expectedCount,
+    pendingReviewCount: taskSubmissions.filter((item) => ['submitted', 'resubmitted', 'reviewing', 'late_submitted'].includes(item.status)).length,
+    attendanceRate: expectedCount ? Math.round((signedCount / expectedCount) * 100) : undefined,
+  }
+}))
 const todayPriorities = computed(() => {
   const now = Date.now()
   const oneDay = 24 * 60 * 60 * 1000
@@ -162,7 +182,7 @@ async function load() {
     const [statisticsResult, taskResult, submissionResult] = await Promise.allSettled([
       teachingApi.getStatistics('overview'),
       teachingApi.getTasks({ page: 1, size: 20 }),
-      teachingApi.getSubmissions({ page: 1, size: 8 }),
+      teachingApi.getSubmissions({ page: 1, size: 100 }),
     ])
     if (statisticsResult.status === 'fulfilled') statistics.value = statisticsResult.value
     if (taskResult.status === 'fulfilled') tasks.value = taskResult.value.records
@@ -176,7 +196,7 @@ async function load() {
     if (!selectedAttendanceTaskId.value || !signableTasks.value.some((item) => item.id === selectedAttendanceTaskId.value)) {
       selectedAttendanceTaskId.value = signableTasks.value[0]?.id
     }
-    await loadAttendanceStatus()
+    await loadTaskAttendanceSummaries()
     if ([statisticsResult, taskResult, submissionResult].every((item) => item.status === 'rejected')) {
       throw new Error('教师流程数据加载失败')
     }
@@ -189,6 +209,19 @@ async function load() {
 
 function go(path: string) {
   router.push(path)
+}
+
+function submittedTime(row: TeachingSubmission) {
+  return row.submittedAt ? new Date(row.submittedAt).getTime() : Number.MAX_SAFE_INTEGER
+}
+
+function reviewPriority(row: TeachingSubmission) {
+  let score = 0
+  if (row.late || row.status === 'late_submitted') score += 4
+  if (row.status === 'resubmitted') score += 3
+  if (row.status === 'submitted') score += 2
+  if (row.submittedAt && Date.now() - new Date(row.submittedAt).getTime() > 24 * 60 * 60 * 1000) score += 5
+  return score
 }
 
 function attendanceStatusLabel(status: string) {
@@ -225,11 +258,36 @@ async function loadAttendanceStatus() {
   attendanceLoading.value = true
   try {
     attendanceStatuses.value = await teachingApi.getAttendanceStatus(selectedAttendanceTaskId.value)
+    taskAttendanceStatusMap.value = {
+      ...taskAttendanceStatusMap.value,
+      [selectedAttendanceTaskId.value]: attendanceStatuses.value,
+    }
   } catch (error) {
     attendanceStatuses.value = []
     ElMessage.error(error instanceof Error ? error.message : '签到名单加载失败')
   } finally {
     attendanceLoading.value = false
+  }
+}
+
+async function loadTaskAttendanceSummaries() {
+  const taskIds = signableTasks.value.map((item) => item.id)
+  if (!taskIds.length) {
+    taskAttendanceStatusMap.value = {}
+    attendanceStatuses.value = []
+    return
+  }
+  const results = await Promise.allSettled(taskIds.map(async (taskId) => ({
+    taskId,
+    rows: await teachingApi.getAttendanceStatus(taskId),
+  })))
+  const nextMap: Record<number, AttendanceStatus[]> = {}
+  results.forEach((result) => {
+    if (result.status === 'fulfilled') nextMap[result.value.taskId] = result.value.rows
+  })
+  taskAttendanceStatusMap.value = nextMap
+  if (selectedAttendanceTaskId.value) {
+    attendanceStatuses.value = nextMap[selectedAttendanceTaskId.value] ?? []
   }
 }
 
@@ -262,7 +320,6 @@ async function submitAttendanceRequest() {
     ElMessage.success(`已发送 ${result.sent} 条签到通知${result.skipped ? `，跳过 ${result.skipped} 条` : ''}`)
     attendanceDialogVisible.value = false
     await load()
-    await loadAttendanceStatus()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '发起签到失败')
   } finally {
@@ -272,6 +329,11 @@ async function submitAttendanceRequest() {
 
 function goReview(row: TeachingSubmission) {
   router.push(`/teaching/reviews/${row.id}`)
+}
+
+function focusAttendanceTask(taskId: number) {
+  selectedAttendanceTaskId.value = taskId
+  loadAttendanceStatus()
 }
 
 onMounted(load)
@@ -351,18 +413,37 @@ onMounted(load)
           <h2>最近实验任务</h2>
           <el-button link type="primary" @click="go('/teaching/tasks')">全部任务</el-button>
         </div>
-        <el-table :data="tasks" size="small" empty-text="暂无任务">
+        <el-table :data="taskProgressRows" size="small" empty-text="暂无任务">
           <el-table-column prop="title" label="任务" min-width="180" />
-          <el-table-column prop="courseName" label="课程" min-width="140" />
-          <el-table-column prop="deadline" label="截止时间" min-width="150" />
-          <el-table-column prop="status" label="状态" width="110">
+          <el-table-column prop="classSummary" label="班级" min-width="130" />
+          <el-table-column label="提交" width="95">
             <template #default="{ row }">
-              <el-tag :type="row.status === 'draft' ? 'info' : row.status === 'closed' ? 'success' : 'warning'">{{ row.status }}</el-tag>
+              <span>{{ row.submittedCount }}/{{ row.expectedCount ?? '-' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="90">
+          <el-table-column prop="pendingReviewCount" label="待批阅" width="90" />
+          <el-table-column label="签到率" width="90">
+            <template #default="{ row }">
+              <span>{{ row.attendanceRate === undefined ? '-' : `${row.attendanceRate}%` }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="status" label="状态" width="110">
+            <template #default="{ row }">
+              <TeachingStatusTag :status="row.status" />
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="150">
             <template #default="{ row }">
               <el-button link type="primary" @click="go(`/teaching/tasks/${row.id}`)">详情</el-button>
+              <el-button link type="primary" @click="go('/teaching/submissions')">报告</el-button>
+              <el-button
+                link
+                type="primary"
+                :disabled="!['published', 'in_progress'].includes(row.status)"
+                @click="focusAttendanceTask(row.id)"
+              >
+                签到
+              </el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -379,7 +460,7 @@ onMounted(load)
           <el-table-column prop="submittedAt" label="提交时间" min-width="150" />
           <el-table-column label="状态" width="100">
             <template #default="{ row }">
-              <el-tag :type="row.late ? 'danger' : 'warning'">{{ row.late ? '迟交' : row.status }}</el-tag>
+              <SubmissionStatusTag :status="row.status" :late="row.late" />
             </template>
           </el-table-column>
           <el-table-column label="操作" width="90">
@@ -400,7 +481,7 @@ onMounted(load)
           <el-table-column prop="taskTitle" label="任务" min-width="170" />
           <el-table-column prop="roomName" label="实验室" min-width="120" />
           <el-table-column label="状态" width="110">
-            <template #default="{ row }"><el-tag>{{ row.status }}</el-tag></template>
+            <template #default="{ row }"><TeachingStatusTag :status="row.status" /></template>
           </el-table-column>
           <el-table-column label="操作" width="90">
             <template #default="{ row }">

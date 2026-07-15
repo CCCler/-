@@ -55,7 +55,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'teaching', redirect: '/teaching/dashboard', meta: { title: '教学管理', permission: 'teaching:view' } },
       { path: 'teaching/workflow', component: lazyView('../views/teaching/TeachingWorkflowView.vue'), meta: { title: '教师工作台', permissions: ['teaching:task:view', 'teaching:submission:view', 'teaching:statistics:view'], teacherOnly: true } },
       { path: 'teaching/dashboard', component: lazyView('../views/teaching/TeachingDashboardView.vue'), meta: { title: '教学总览', permission: 'teaching:statistics:view' } },
-      { path: 'teaching/safety-access', component: lazyView('../views/SafetyAccessView.vue'), meta: { title: '安全准入资格', permission: 'teaching:safety-access:view' } },
+      { path: 'teaching/safety-access', component: lazyView('../views/SafetyAccessView.vue'), meta: { title: '安全准入资格', permission: 'teaching:safety-access:view', userTypes: ['admin', 'student'] } },
       { path: 'teaching/analytics', component: lazyView('../views/teaching/TeachingAnalyticsView.vue'), meta: { title: '教学数据分析', permission: 'teaching:statistics:view' } },
       { path: 'teaching/tasks', component: lazyView('../views/teaching/TeachingTaskManagementView.vue'), meta: { title: '实验任务管理', permissions: ['teaching:task:view', 'teaching:view', 'room:view'] } },
       { path: 'teaching/tasks/:id', component: lazyView('../views/teaching/TeachingTaskDetailView.vue'), meta: { title: '实验任务详情', permissions: ['teaching:task:view', 'teaching:view', 'room:view'] } },
@@ -98,6 +98,10 @@ router.beforeEach(async (to) => {
     return { path: '/dashboard' }
   }
   if (to.meta.teacherOnly && !(auth.user?.userType === 'teacher' || auth.hasRole('teacher'))) {
+    return { path: '/dashboard' }
+  }
+  const userTypes = to.meta.userTypes as string[] | undefined
+  if (userTypes?.length && !Boolean(auth.user?.userType && userTypes.includes(auth.user.userType))) {
     return { path: '/dashboard' }
   }
   const isStudent = auth.user?.userType === 'student' || auth.hasRole('student')

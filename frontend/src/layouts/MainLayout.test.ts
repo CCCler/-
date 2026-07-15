@@ -185,8 +185,8 @@ describe('MainLayout sidebar', () => {
     expect(sidebarText).not.toContain('教学总览')
     expect(sidebarText).not.toContain('教学数据分析')
     expect(sidebarText).not.toContain('实验任务管理')
+    expect(sidebarText).not.toContain('实验报告提交')
     expect(sidebarText).not.toContain('样品送检')
-    expect(sidebarText).toContain('实验报告提交')
   })
 
   it('applies the same student menu restrictions to the local fallback catalog', () => {
@@ -219,8 +219,8 @@ describe('MainLayout sidebar', () => {
     expect(sidebarText).toContain('重要通知')
     expect(sidebarText).not.toContain('运行监控')
     expect(sidebarText).not.toContain('实验任务管理')
+    expect(sidebarText).not.toContain('实验报告提交')
     expect(sidebarText).not.toContain('样品送检')
-    expect(sidebarText).toContain('实验报告提交')
   })
 
   it('hides workbench, monitoring, and data analysis groups from teachers', () => {
@@ -237,6 +237,7 @@ describe('MainLayout sidebar', () => {
     expect(groupNames).toContain('教学科研')
     expect(wrapper.text()).toContain('教师工作台')
     expect(wrapper.text()).toContain('教学数据分析')
+    expect(wrapper.text()).not.toContain('安全准入资格')
   })
 
   it('keeps account actions in the sidebar instead of the topbar', async () => {
