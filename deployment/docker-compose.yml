@@ -48,6 +48,31 @@ services:
     networks:
       - lab-network
 
+  face-service:
+    build:
+      context: ../face-service
+      dockerfile: Dockerfile
+    image: hd-lab-face-service:${APP_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=5))['status'] == 'UP'"
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    expose:
+      - "8090"
+    networks:
+      - lab-network
+
   backend:
     build:
       context: ..
@@ -58,6 +83,8 @@ services:
       mysql:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      face-service:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
@@ -77,6 +104,11 @@ services:
       JAVA_OPTS: ${JAVA_OPTS:--Xms512m -Xmx1024m}
       APP_QRCODE_FRONTEND_BASE_URL: ${APP_QRCODE_FRONTEND_BASE_URL:-http://localhost}
       APP_FACE_ENABLED: ${APP_FACE_ENABLED:-false}
+      FACE_SERVICE_URL: ${FACE_SERVICE_URL:-http://face-service:8090}
+      FACE_EMBEDDING_KEY_BASE64: ${FACE_EMBEDDING_KEY_BASE64:-}
+      FACE_SIMILARITY_THRESHOLD: ${FACE_SIMILARITY_THRESHOLD:-0.363}
+      FACE_SERVICE_CONNECT_TIMEOUT_MS: ${FACE_SERVICE_CONNECT_TIMEOUT_MS:-2000}
+      FACE_SERVICE_READ_TIMEOUT_MS: ${FACE_SERVICE_READ_TIMEOUT_MS:-5000}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-5}
       DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-20}
