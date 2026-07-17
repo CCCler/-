@@ -5,7 +5,6 @@ import { useRoute, useRouter } from 'vue-router'
 import * as THREE from 'three'
 import { gsap } from 'gsap'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { equipmentApi, extensionApi } from '../api/modules'
 import { teachingApi } from '../api/teaching'
@@ -15,6 +14,7 @@ import { useAuthStore } from '../stores/auth'
 import PermissionButton from '../components/PermissionButton.vue'
 import { calculateFallbackFocus, calculateObjectFocus, parseHotspotPosition } from './panoramaCameraFocus'
 import { labModelUrl } from './panoramaModels'
+import { loadCachedPanoramaModel } from './panoramaModelCache'
 
 type SceneDetail = PanoramaScene & { hotspots: PanoramaHotspot[] }
 
@@ -48,8 +48,6 @@ let animationId = 0
 const interactiveObjects: THREE.Object3D[] = []
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
-const gltfLoader = new GLTFLoader()
-const modelCache = new Map<string, Promise<THREE.Object3D>>()
 
 const selectedScene = computed(() => scenes.value.find((item) => item.id === selectedSceneId.value))
 const sceneHotspots = computed(() => sceneDetail.value?.hotspots ?? [])
@@ -149,7 +147,7 @@ async function rebuildLabScene() {
 
   try {
     const modelUrl = sceneDetail.value?.coverUrl?.trim() || labModelUrl
-    const laboratory = await loadModel(modelUrl)
+    const laboratory = await loadCachedPanoramaModel(modelUrl)
     const laboratoryRoot = SkeletonUtils.clone(laboratory)
     laboratoryRoot.userData.layer = 'lab'
     threeScene.add(laboratoryRoot)
@@ -158,15 +156,6 @@ async function rebuildLabScene() {
     modelError.value = error instanceof Error ? error.message : '模型加载失败'
     ElMessage.error(modelError.value)
   }
-}
-
-function loadModel(url: string) {
-  let pending = modelCache.get(url)
-  if (!pending) {
-    pending = gltfLoader.loadAsync(url).then((gltf) => gltf.scene)
-    modelCache.set(url, pending)
-  }
-  return pending
 }
 
 function selectHotspot(hotspot: PanoramaHotspot) {
@@ -381,7 +370,6 @@ onBeforeUnmount(() => {
   releaseQrcodeImage()
   controls?.dispose()
   renderer?.dispose()
-  modelCache.clear()
   renderer = null
   controls = null
   threeScene = null

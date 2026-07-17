@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PanoramaExplorer from './PanoramaExplorer.vue'
 import { useAuthStore } from '../stores/auth'
+import { clearPanoramaModelCache } from './panoramaModelCache'
 
 const apiMocks = vi.hoisted(() => ({
   panoramas: vi.fn(),
@@ -201,6 +202,7 @@ vi.mock('three', () => {
 
 describe('PanoramaExplorer', () => {
   beforeEach(() => {
+    clearPanoramaModelCache()
     vi.clearAllMocks()
     setActivePinia(createPinia())
     const auth = useAuthStore()
