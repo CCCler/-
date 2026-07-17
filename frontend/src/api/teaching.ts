@@ -101,6 +101,11 @@ export const teachingApi = {
     return unwrapApiResponse(response.data)
   },
 
+  async downloadSubmissionFile(submissionId: number, fileId: number): Promise<Blob> {
+    const response = await http.get(`/teaching/submissions/${submissionId}/files/${fileId}/download`, { responseType: 'blob' })
+    return response.data
+  },
+
   async getMySubmission(taskId: number): Promise<TeachingSubmissionDetail | null> {
     const response = await http.get<ApiResponse<TeachingSubmissionDetail | null>>(`/teaching/tasks/${taskId}/my-submission`)
     return unwrapApiResponse(response.data)

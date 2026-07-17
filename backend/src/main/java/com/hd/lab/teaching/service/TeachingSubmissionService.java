@@ -120,6 +120,18 @@ public class TeachingSubmissionService {
         return buildDetail(submission);
     }
 
+    public SubmissionFileDownload downloadFile(Long submissionId, Long fileId, LoginUser user) {
+        Map<String,Object> file = mapper.downloadableFile(submissionId, fileId);
+        if (file == null) badRequest("附件不存在或尚未关联实验报告");
+        requireViewScope(file, user);
+
+        Path uploadRoot = Paths.get(System.getProperty("user.dir"), "uploads").toAbsolutePath().normalize();
+        Path target = Paths.get(string(file, "filePath")).toAbsolutePath().normalize();
+        if (!target.startsWith(uploadRoot)) badRequest("附件路径非法");
+        if (!Files.isRegularFile(target)) badRequest("附件文件不存在");
+        return new SubmissionFileDownload(target, string(file, "fileName"), string(file, "fileType"), number(file, "fileSize"));
+    }
+
     @Transactional
     public SubmissionDetailVO resubmit(Long id, SubmissionResubmitDTO dto, LoginUser user) {
         requireStudent(user);
@@ -259,4 +271,6 @@ public class TeachingSubmissionService {
     private int integer(Map<String,Object> row,String key){Object value=row.get(key);return value instanceof Number n?n.intValue():0;}
     private boolean bool(Map<String,Object> row,String key){Object value=row.get(key);return value instanceof Boolean b?b:value instanceof Number n&&n.intValue()!=0;}
     private LocalDateTime dateTime(Map<String,Object> row,String key){Object value=row.get(key);if(value instanceof LocalDateTime d)return d;if(value instanceof java.sql.Timestamp t)return t.toLocalDateTime();return null;}
+
+    public record SubmissionFileDownload(Path path, String fileName, String contentType, Long fileSize) {}
 }

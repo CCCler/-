@@ -71,4 +71,12 @@ describe('teaching core workflow API', () => {
     await teachingApi.getStatistics('overview', { courseId: 12, startTime: '2026-07-01T00:00:00' })
     expect(clientMocks.get).toHaveBeenCalledWith('/teaching/statistics/overview', { params: { courseId: 12, startTime: '2026-07-01T00:00:00' } })
   })
+
+  it('downloads a submission attachment as a blob', async () => {
+    const blob = new Blob(['report'])
+    clientMocks.get.mockResolvedValueOnce({ data: blob })
+
+    await expect(teachingApi.downloadSubmissionFile(17, 41)).resolves.toBe(blob)
+    expect(clientMocks.get).toHaveBeenCalledWith('/teaching/submissions/17/files/41/download', { responseType: 'blob' })
+  })
 })

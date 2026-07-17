@@ -6,6 +6,7 @@ import com.hd.lab.security.LoginUser;
 import com.hd.lab.system.entity.SysUser;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +14,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -22,14 +24,20 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "app.monitor.scheduling-enabled=false")
@@ -52,6 +60,8 @@ class TeachingSubmissionServiceTest {
     private long taskId;
     private long otherTaskId;
     private long fileId;
+    private Path attachmentPath;
+    private byte[] attachmentContent;
 
     @BeforeAll
     void installSchema() throws Exception {
@@ -63,7 +73,7 @@ class TeachingSubmissionServiceTest {
     }
 
     @BeforeEach
-    void fixture() {
+    void fixture() throws Exception {
         String suffix = Long.toString(System.nanoTime());
         teacherId = insertUser("p4_teacher_" + suffix, "teacher");
         otherTeacherId = insertUser("p4_other_teacher_" + suffix, "teacher");
@@ -81,8 +91,19 @@ class TeachingSubmissionServiceTest {
         jdbc.update("INSERT INTO student_class(class_id,student_id,status,deleted) VALUES (?,?,'active',0)", classId, otherStudentId);
         taskId = insertTask(courseId, teacherId, false);
         otherTaskId = insertTask(otherCourseId, otherTeacherId, false);
+        attachmentContent = "实验报告附件内容".getBytes(StandardCharsets.UTF_8);
+        String savedName = "p4-report-" + suffix + ".doc";
+        attachmentPath = Path.of("uploads", "teaching", "submissions", savedName).toAbsolutePath().normalize();
+        Files.createDirectories(attachmentPath.getParent());
+        Files.write(attachmentPath, attachmentContent);
+        String storedPath = Path.of("uploads", "teaching", "submissions", savedName).toString().replace('\\', '/');
         fileId = insertAndId("INSERT INTO file_resource(file_name,file_type,file_size,file_path,uploader_id,created_at) VALUES (?,?,?,?,?,NOW())",
-            "report.pdf", "application/pdf", 256L, "/test/report.pdf", studentId);
+            "分工.doc", "application/msword", (long) attachmentContent.length, storedPath, studentId);
+    }
+
+    @AfterEach
+    void removeFixtureAttachment() throws Exception {
+        if (attachmentPath != null) Files.deleteIfExists(attachmentPath);
     }
 
     @Test
@@ -165,7 +186,27 @@ class TeachingSubmissionServiceTest {
                 .with(student(studentId)).contentType(MediaType.APPLICATION_JSON)
                 .content(submitBody("带附件报告", List.of(fileId))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.files[0].fileId").value(fileId))
-            .andExpect(jsonPath("$.data.files[0].fileName").value("report.pdf"));
+            .andExpect(jsonPath("$.data.files[0].fileName").value("分工.doc"));
+    }
+
+    @Test
+    void ownerTeacherDownloadsSubmissionAttachment() throws Exception {
+        long submissionId = createSubmission(taskId, studentId, "带附件报告", List.of(fileId));
+
+        mockMvc.perform(get("/api/teaching/submissions/{submissionId}/files/{fileId}/download", submissionId, fileId).with(teacher(teacherId)))
+            .andExpect(status().isOk())
+            .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("attachment")))
+            .andExpect(content().contentType("application/msword"))
+            .andExpect(content().bytes(attachmentContent));
+    }
+
+    @Test
+    void otherTeacherCannotDownloadSubmissionAttachment() throws Exception {
+        long submissionId = createSubmission(taskId, studentId, "带附件报告", List.of(fileId));
+
+        mockMvc.perform(get("/api/teaching/submissions/{submissionId}/files/{fileId}/download", submissionId, fileId).with(teacher(otherTeacherId)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value(40300));
     }
 
     @Test
@@ -186,8 +227,12 @@ class TeachingSubmissionServiceTest {
     }
 
     private long createSubmission(long targetTaskId, long targetStudentId, String content) throws Exception {
+        return createSubmission(targetTaskId, targetStudentId, content, List.of());
+    }
+
+    private long createSubmission(long targetTaskId, long targetStudentId, String content, List<Long> fileIds) throws Exception {
         String response = mockMvc.perform(post("/api/teaching/tasks/{taskId}/submissions", targetTaskId)
-                .with(student(targetStudentId)).contentType(MediaType.APPLICATION_JSON).content(submitBody(content, List.of())))
+                .with(student(targetStudentId)).contentType(MediaType.APPLICATION_JSON).content(submitBody(content, fileIds)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
         JsonNode json = objectMapper.readTree(response);
         return json.path("data").path("id").asLong();

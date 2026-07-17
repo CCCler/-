@@ -6,8 +6,9 @@ import PermissionButton from '../../components/PermissionButton.vue'
 import SearchPanel from '../../components/SearchPanel.vue'
 import SubmissionStatusTag from '../../components/teaching/SubmissionStatusTag.vue'
 import { teachingApi } from '../../api/teaching'
+import { saveBlobAsFile } from '../../utils/download'
 import { useAuthStore } from '../../stores/auth'
-import type { TeachingSubmission, TeachingSubmissionDetail, TeachingTask, UploadedSubmissionFile } from '../../types/teaching'
+import type { SubmissionFile, TeachingSubmission, TeachingSubmissionDetail, TeachingTask, UploadedSubmissionFile } from '../../types/teaching'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -57,6 +58,16 @@ function formatFileSize(size: number) {
   if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`
   if (size >= 1024) return `${Math.ceil(size / 1024)} KB`
   return `${size} B`
+}
+
+async function downloadAttachment(file: SubmissionFile) {
+  try {
+    if (!selected.value?.id) return
+    const blob = await teachingApi.downloadSubmissionFile(selected.value.id, file.fileId)
+    saveBlobAsFile(blob, file.fileName)
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '附件下载失败')
+  }
 }
 
 function canReturn(item: TeachingSubmission) {
@@ -292,8 +303,11 @@ onMounted(async () => {
         <el-divider>附件</el-divider>
         <div v-if="selected.files.length" class="attachment-readonly-list">
           <div v-for="file in selected.files" :key="file.id" class="attachment-readonly-item">
-            <span>{{ file.fileName }}</span>
-            <small>{{ formatFileSize(file.fileSize) }}</small>
+            <div>
+              <span>{{ file.fileName }}</span>
+              <small>{{ formatFileSize(file.fileSize) }}</small>
+            </div>
+            <el-button link type="primary" data-test="download-submission-file" @click="downloadAttachment(file)">下载</el-button>
           </div>
         </div>
         <span v-else class="teaching-muted">暂无附件</span>

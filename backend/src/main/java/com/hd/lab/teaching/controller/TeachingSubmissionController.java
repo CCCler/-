@@ -15,6 +15,12 @@ import com.hd.lab.teaching.vo.SubmissionVO;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
+import java.nio.charset.StandardCharsets;
 
 @RestController
 @RequestMapping("/api/teaching")
@@ -42,6 +49,29 @@ public class TeachingSubmissionController {
     public ApiResponse<Map<String,Object>> uploadSubmissionFile(@RequestParam("file") MultipartFile file,
         @AuthenticationPrincipal LoginUser user) {
         return ApiResponse.success(service.uploadSubmissionFile(file, user));
+    }
+
+    @GetMapping("/submissions/{submissionId}/files/{fileId}/download")
+    @PreAuthorize("hasAnyAuthority('teaching:submission:view','teaching:submission:submit','ROLE_STUDENT')")
+    public ResponseEntity<Resource> downloadSubmissionFile(@PathVariable(name = "submissionId") Long submissionId,
+        @PathVariable(name = "fileId") Long fileId,
+        @AuthenticationPrincipal LoginUser user) {
+        TeachingSubmissionService.SubmissionFileDownload file = service.downloadFile(submissionId, fileId, user);
+        MediaType mediaType;
+        try {
+            mediaType = file.contentType() == null || file.contentType().isBlank()
+                ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(file.contentType());
+        } catch (IllegalArgumentException ignored) {
+            mediaType = MediaType.APPLICATION_OCTET_STREAM;
+        }
+        String disposition = ContentDisposition.attachment()
+            .filename(file.fileName(), StandardCharsets.UTF_8)
+            .build().toString();
+        return ResponseEntity.ok()
+            .contentType(mediaType)
+            .contentLength(file.fileSize() == null ? file.path().toFile().length() : file.fileSize())
+            .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+            .body(new FileSystemResource(file.path()));
     }
 
     @PostMapping("/tasks/{taskId}/submissions")

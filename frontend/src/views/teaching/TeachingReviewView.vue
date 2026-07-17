@@ -5,8 +5,9 @@ import { useRoute, useRouter } from 'vue-router'
 import PermissionButton from '../../components/PermissionButton.vue'
 import SubmissionStatusTag from '../../components/teaching/SubmissionStatusTag.vue'
 import { teachingApi } from '../../api/teaching'
+import { saveBlobAsFile } from '../../utils/download'
 import { useAuthStore } from '../../stores/auth'
-import type { ReviewDetail, TeachingSubmissionDetail } from '../../types/teaching'
+import type { ReviewDetail, SubmissionFile, TeachingSubmissionDetail } from '../../types/teaching'
 
 const route = useRoute()
 const router = useRouter()
@@ -87,6 +88,15 @@ async function submitReview() {
   }
 }
 
+async function downloadAttachment(file: SubmissionFile) {
+  try {
+    const blob = await teachingApi.downloadSubmissionFile(submissionId, file.fileId)
+    saveBlobAsFile(blob, file.fileName)
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '附件下载失败')
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -115,7 +125,10 @@ onMounted(load)
         <div class="report-sheet">{{ submission?.content || '暂无报告正文' }}</div>
         <el-divider>附件</el-divider>
         <div class="file-list">
-          <el-tag v-for="file in submission?.files" :key="file.id" effect="plain">{{ file.fileName }}</el-tag>
+          <div v-for="file in submission?.files" :key="file.id" class="review-file-item">
+            <span>{{ file.fileName }}</span>
+            <el-button link type="primary" data-test="download-submission-file" @click="downloadAttachment(file)">下载</el-button>
+          </div>
           <span v-if="!submission?.files.length" class="teaching-muted">暂无附件</span>
         </div>
         <el-divider>历史版本</el-divider>
@@ -189,6 +202,15 @@ onMounted(load)
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+.review-file-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid rgba(43, 118, 98, 0.2);
+  border-radius: 8px;
+  color: #2f4941;
 }
 .score-panel {
   position: sticky;

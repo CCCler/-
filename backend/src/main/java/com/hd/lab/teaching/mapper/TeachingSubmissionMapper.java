@@ -122,6 +122,19 @@ public interface TeachingSubmissionMapper {
     @Select("SELECT id,uploader_id uploaderId FROM file_resource WHERE id=#{fileId}")
     Map<String,Object> file(@Param("fileId") Long fileId);
 
+    @Select("""
+        SELECT f.id,f.file_name fileName,f.file_type fileType,f.file_size fileSize,f.file_path filePath,
+          s.id submissionId,s.student_id studentId,c.teacher_id teacherId
+        FROM file_resource f
+        JOIN experiment_submission_file sf ON sf.file_id=f.id AND sf.deleted=0
+        JOIN experiment_submission s ON s.id=sf.submission_id AND s.deleted=0
+        JOIN experiment_task t ON t.id=s.task_id AND t.deleted=0
+        JOIN course c ON c.id=t.course_id AND c.deleted=0
+        WHERE f.id=#{fileId} AND s.id=#{submissionId}
+        LIMIT 1
+        """)
+    Map<String,Object> downloadableFile(@Param("submissionId") Long submissionId, @Param("fileId") Long fileId);
+
     @Insert("""
         INSERT INTO experiment_submission_file(submission_id,version_no,file_id,sort_order,created_by,updated_by,deleted)
         VALUES (#{submissionId},#{versionNo},#{fileId},#{sortOrder},#{studentId},#{studentId},0)
