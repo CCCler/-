@@ -145,7 +145,6 @@ describe('MainLayout sidebar', () => {
       'efficiency:view',
       'system:monitor:view',
       'teaching:task:view',
-      'teaching:submission:view',
       'teaching:submission:submit',
     ]
     authState.menus = [
@@ -185,7 +184,7 @@ describe('MainLayout sidebar', () => {
     expect(sidebarText).not.toContain('教学总览')
     expect(sidebarText).not.toContain('教学数据分析')
     expect(sidebarText).not.toContain('实验任务管理')
-    expect(sidebarText).not.toContain('实验报告提交')
+    expect(sidebarText).toContain('实验报告提交')
     expect(sidebarText).not.toContain('样品送检')
   })
 
@@ -197,7 +196,6 @@ describe('MainLayout sidebar', () => {
       'efficiency:view',
       'system:monitor:view',
       'teaching:task:view',
-      'teaching:submission:view',
       'teaching:submission:submit',
     ]
 
@@ -219,7 +217,7 @@ describe('MainLayout sidebar', () => {
     expect(sidebarText).toContain('重要通知')
     expect(sidebarText).not.toContain('运行监控')
     expect(sidebarText).not.toContain('实验任务管理')
-    expect(sidebarText).not.toContain('实验报告提交')
+    expect(sidebarText).toContain('实验报告提交')
     expect(sidebarText).not.toContain('样品送检')
   })
 

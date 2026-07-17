@@ -255,7 +255,7 @@ const menuCatalog: MenuItem[] = [
   { path: '/audit', title: '操作审计', icon: 'DocumentChecked', permission: 'system:audit:view' },
 ]
 
-const studentHiddenMenuPaths = new Set(['/dashboard', '/iot', '/efficiency', '/teaching/workflow', '/teaching/tasks', '/teaching/submissions', '/sample'])
+const studentHiddenMenuPaths = new Set(['/dashboard', '/iot', '/efficiency', '/teaching/workflow', '/teaching/tasks', '/sample'])
 const teacherHiddenMenuGroups = new Set(['工作台', '运行监控', '数据分析'])
 const teacherHiddenMenuPaths = new Set(['/teaching/safety-access'])
 const managerHiddenMenuPaths = new Set(['/teaching/workflow', '/teaching/dashboard', '/teaching/safety-access', '/teaching/tasks', '/teaching/submissions', '/teaching/analytics'])
@@ -296,8 +296,14 @@ const availableMenus = computed(() => {
     if (isStudent.value && (studentHiddenMenuPaths.has(menu.path) || menu.path.startsWith('/monitor'))) return false
     if (isTeacher.value && teacherHiddenMenuPaths.has(menu.path)) return false
     if (auth.user?.userType === 'manager' && managerHiddenMenuPaths.has(menu.path)) return false
-    return (!menu.permission || auth.can(menu.permission))
-      && (!menu.userTypes?.length || Boolean(auth.user?.userType && menu.userTypes.includes(auth.user.userType)))
+    const isStudentSubmission = isStudent.value && menu.path === '/teaching/submissions'
+    const hasPermission = isStudentSubmission
+      ? auth.can('teaching:submission:submit')
+      : (!menu.permission || auth.can(menu.permission))
+    const hasUserType = isStudentSubmission
+      || !menu.userTypes?.length
+      || Boolean(auth.user?.userType && menu.userTypes.includes(auth.user.userType))
+    return hasPermission && hasUserType
   })
 })
 
